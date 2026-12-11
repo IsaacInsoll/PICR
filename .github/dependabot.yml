@@ -1,5 +1,26 @@
 version: 2
 updates:
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /ping
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Australia/Brisbane
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: node
+        update-types:
+          - version-update:semver-major
+    labels:
+      - dependencies
+    groups:
+      docker-node:
+        patterns:
+          - node
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

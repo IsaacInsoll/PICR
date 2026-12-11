@@ -36,6 +36,8 @@ jobs:
         run: cd shared && npm ci
       - name: '📡 [ping] Install Dependencies'
         run: cd ping && npm ci
+      - name: '🔒 [ping] Audit production dependencies'
+        run: cd ping && npm audit --package-lock-only --omit=dev --audit-level=high
       - name: '🎨 [format] Prettier check'
         run: npm run format:check
       - name: '🌐 [i18n] Validate locale catalogs'
@@ -44,6 +46,8 @@ jobs:
       # BACKEND
       - name: '🗃️ [backend] Install Dependencies'
         run: cd backend && npm ci
+      - name: '🔒 [backend] Audit production dependencies'
+        run: cd backend && npm audit --package-lock-only --omit=dev --audit-level=high
 
       # Codegen no longer needs a running server or database, so CI can prove
       # the committed generated files still match the executable schema.
@@ -102,6 +106,8 @@ jobs:
       # FRONTEND
       - name: '💄 [frontend] Install Dependencies'
         run: cd frontend && npm ci
+      - name: '🔒 [frontend] Audit browser dependencies'
+        run: cd frontend && npm audit --package-lock-only --omit=dev --audit-level=high
       - name: '💄 [frontend] Lint'
         run: cd frontend && npm run lint
       - name: '💄 [frontend] Type check'

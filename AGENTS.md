@@ -520,6 +520,37 @@ versions (including Expo, Jest, Drizzle Kit, and TypeScript ESLint downgrades)
 when a transitive fix cannot be resolved within the current dependency tree.
 Do not apply those suggestions blindly with `npm audit fix --force`.
 
+For published-image reviews, audit `backend` and `ping` with `--omit=dev`
+separately, and include frontend runtime advisories because its browser bundle
+ships in the main image. The main image's npm manifest and lockfile come from
+`backend` via `copy-backend-files.sh`, not the root package. npm audits do not
+cover Node itself, Alpine packages, or Sharp's bundled native libraries.
+Inspect the actual image digest on both published architectures before claiming
+the published containers are clean.
+
+`apk upgrade --no-cache` does not bypass Docker's build-layer cache. The publish
+workflows import GitHub Actions layer caches, so a release can reuse an older
+package-upgrade layer unless that layer is invalidated. Security rebuilds must
+refresh the base image and rerun the OS package installation/upgrade steps.
+Ping publishing also requires a new package version: its workflow refuses to
+republish a version whose `ping-v<version>` marker tag already exists.
+
+Both publish workflows use `.github/actions/publish-image`: it builds fresh
+single-architecture images, scans each local image, pushes those same images
+under unique build tags, and assembles release tags from their registry digests.
+Do not replace this with a second build after scanning: that would publish
+different, unscanned bytes. Publication blocks on fixable HIGH/CRITICAL OS or
+library findings. The weekly `image-security.yml` workflow scans both published
+`latest` images on both architectures and also reports unfixed HIGH/CRITICAL
+findings. Scan reports are workflow artifacts, not committed files.
+Keep the production npm audit steps in `build.yml` as well: the compiled browser
+bundle has no installed frontend package tree for an image scanner to inventory,
+so scanning the container alone does not cover frontend dependency advisories.
+
+Docker Dependabot updates cover `/` and `/ping` together, weekly, within Node's
+current major. Review `.nvmrc` and package engine pins alongside Docker Node
+updates; Dependabot's Docker ecosystem does not synchronize those files.
+
 Security overrides are scoped to reviewed callers rather than applied globally:
 TypeScript ESLint and GraphQL Config use minimatch's public matching function,
 and readdir-glob uses `Minimatch.match`; these support minimatch 11. Do not force

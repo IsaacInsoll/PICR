@@ -56,6 +56,46 @@ images that do not ship Bash.
 
 ## Security dependency maintenance
 
+The December 2026 security update pins Node 24.24.0 in `.nvmrc`, package
+engines, and both Dockerfiles. Backend production dependencies use patched
+fast-xml-parser 5.12.1 and minimatch 11.0.12; the browser bundle uses React
+Router 8.5.4. Ping 0.1.2 carries the updated runtime. The main PICR image picks
+up these changes through the normal release process.
+
+Both image publishers use `.github/actions/publish-image`. Release builds pull
+the base image and disable Docker's layer cache so Alpine's package upgrade
+actually runs. APK's `--no-cache` flag alone does not invalidate a Docker build
+layer. Ordinary build-only CI jobs may still use their layer cache.
+
+Each publisher builds and loads amd64 and arm64 images separately. Trivy scans
+each local image for OS and application-library vulnerabilities before either
+is pushed. Fixable HIGH/CRITICAL findings or scanner errors fail publication.
+Successful scans allow pushing unique `build-<run>-<attempt>-<arch>` tags, then
+creating the requested release manifest from those images' registry digests.
+Release tags therefore refer to the scanned images without rebuilding them.
+The intermediate build tags remain in Docker Hub; they are not customer release
+tags. Loading images through Docker's single-platform exporter does not retain
+BuildKit provenance attestations.
+
+The `Published image security` workflow runs weekly or on manual dispatch. It
+rescans `isaacinsoll/picr:latest` and `isaacinsoll/picr-ping:latest` on both
+architectures with current advisory data, including HIGH/CRITICAL findings for
+which no fix exists. Both workflows retain JSON scan reports for 30 days. A
+scheduled scan reports failures through GitHub Actions; it does not rebuild or
+republish images automatically. Publishing and scheduled scans do not claim
+that unreported severities or vulnerabilities absent from the advisory database
+are safe.
+
+The main build also audits the backend, frontend, and Ping lockfiles with
+`--omit=dev --audit-level=high`. This catches browser dependencies whose package
+metadata is lost when Vite bundles the frontend, as well as server dependency
+advisories. Registry errors and HIGH/CRITICAL npm findings fail the build.
+
+Dependabot checks both Dockerfiles weekly and groups Node updates within the
+current major. Keep `.nvmrc` and package engine pins aligned when reviewing a
+Docker update. Existing npm security groups remain enabled; mobile-app and docs
+exclusions are unchanged.
+
 The 1.6.5 preparation updates Node 24.13.0 to 24.22.3 in the repository runtime
 pin and both Dockerfiles. Image builds also apply Alpine package updates:
 changing the Node tag alone left an older zlib installed. Production images
@@ -107,10 +147,12 @@ Compatibility review for this update:
   remain within their existing majors; browser tests and the docs
   check/build/link check cover their respective consumers.
 
-The remaining backend audit findings are four moderate development-only entries
-for Drizzle Kit's deprecated esbuild-kit loader and nested esbuild. The advisory
-concerns esbuild's development HTTP server, which PICR does not expose through
-this migration tool. Keep the supported Drizzle Kit version rather than accepting
-npm's suggested downgrade to 0.18.1 or forcing a different esbuild API into its
-old loader. Revisit when the upstream tool removes that dependency. Audit the
+The backend production audit is clean after the December update. Its development
+audit still reports four moderate entries for Drizzle Kit's deprecated
+esbuild-kit loader and nested esbuild, plus cross-spawn's Windows command
+injection advisories in development dependencies. The esbuild advisory concerns
+its development HTTP server, which PICR does not expose through this migration
+tool. Keep the supported Drizzle Kit version rather than accepting npm's
+suggested downgrade to 0.18.1 or forcing a different esbuild API into its old
+loader. Revisit when the upstream tool removes that dependency. Audit the
 production install separately with `--omit=dev`.

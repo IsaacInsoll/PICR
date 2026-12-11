@@ -1,0 +1,43 @@
+name: Published image security
+
+on:
+  schedule:
+    - cron: '20 19 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: ${{ matrix.image }} (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [picr, picr-ping]
+        arch: [amd64, arm64]
+    steps:
+      - name: Scan published image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: docker.io/isaacinsoll/${{ matrix.image }}:latest
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          format: json
+          output: trivy.json
+          timeout: 15m
+        env:
+          TRIVY_IMAGE_SRC: remote
+          TRIVY_PLATFORM: linux/${{ matrix.arch }}
+      - name: Save security report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: security-${{ matrix.image }}-${{ matrix.arch }}
+          path: trivy.json
+          if-no-files-found: ignore
+          retention-days: 30
