@@ -1,6 +1,6 @@
 {
   "name": "picr-ping",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Realtime media change hints for PICR",
   "type": "module",
   "private": true,
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "engines": {
-    "node": "24.22.3"
+    "node": "24.24.0"
   },
   "dependencies": {
     "chokidar": "^5.0.0",

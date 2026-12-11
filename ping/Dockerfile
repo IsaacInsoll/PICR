@@ -1,4 +1,4 @@
-FROM node:24.22.3-alpine AS build
+FROM node:24.24.0-alpine AS build
 
 WORKDIR /build
 
@@ -15,7 +15,7 @@ COPY ping/src ./ping/src
 
 RUN cd ping && npm run build
 
-FROM node:24.22.3-alpine
+FROM node:24.24.0-alpine
 
 RUN apk upgrade --no-cache
 

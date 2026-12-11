@@ -1,4 +1,4 @@
-FROM node:24.22.3-alpine
+FROM node:24.24.0-alpine
 LABEL org.opencontainers.image.source=https://github.com/isaacinsoll/picr
 ARG PICR_BUILD_CHANNEL=release
 ARG PICR_DEVELOPMENT_BUILD_SHA
