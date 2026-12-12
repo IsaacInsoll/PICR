@@ -3,6 +3,9 @@ name: PICR Docker Build and Push (manual)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     uses: ./.github/workflows/build.yml
@@ -22,4 +25,3 @@ jobs:
       development_build_sha: ${{ needs.vars.outputs.short_sha }}
       image_tags: isaacinsoll/picr:commit-${{ needs.vars.outputs.short_sha }}
       version: ${{ github.ref_name }}
-    secrets: inherit

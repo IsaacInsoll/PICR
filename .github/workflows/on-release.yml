@@ -7,6 +7,9 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     # Skip for Lightroom plugin releases
@@ -21,4 +24,3 @@ jobs:
         isaacinsoll/picr:${{ github.ref_name }}
         isaacinsoll/picr:latest
       version: ${{ github.ref_name }}
-    secrets: inherit

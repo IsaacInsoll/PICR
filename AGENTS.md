@@ -547,6 +547,26 @@ Keep the production npm audit steps in `build.yml` as well: the compiled browser
 bundle has no installed frontend package tree for an image scanner to inventory,
 so scanning the container alone does not cover frontend dependency advisories.
 
+Workflow hardening invariants:
+
+- Pin every external Action to a full commit SHA with its exact version as a
+  trailing comment (`uses: owner/action@<sha> # v1.2.3`). Dependabot's
+  github-actions updates maintain both. Local `./.github/...` references are
+  exempt.
+- Every workflow declares top-level `permissions: contents: read`. Grant more
+  only on the job that needs it: currently the Ping `publish` job
+  (`contents: write`, to push its marker tag) and the docs `deploy` job.
+- Checkouts use `persist-credentials: false`, except the Ping `publish` job,
+  whose `git push` of the marker tag relies on the persisted token.
+- `DOCKERHUB_TOKEN` is an environment secret of the `release` environment,
+  which requires reviewer approval. Jobs that publish images declare
+  `environment: release`. Do not reintroduce `secrets: inherit` or pass the
+  token from callers: a reusable workflow job with `environment:` reads
+  environment secrets directly, and a repository-level copy would bypass the
+  approval gate. The environment's deployment policy must allow release tags
+  (bare semver such as `1.7.3`) and `master`, because Ping publishes and manual
+  commit-image builds both run from `master`.
+
 Docker Dependabot updates cover `/` and `/ping` together, weekly, within Node's
 current major. Review `.nvmrc` and package engine pins alongside Docker Node
 updates; Dependabot's Docker ecosystem does not synchronize those files.
