@@ -28,6 +28,7 @@ import { useViewUser } from './useViewUser';
 import { CommentPermissionsSelector } from '../../components/CommentPermissionsSelector';
 import { ErrorAlert } from '../../components/ErrorAlert';
 import { editAdminUserMutation } from '@shared/urql/mutations/editAdminUserMutation';
+import { maxAdminPasswordLength } from '@shared/auth/adminAuth';
 import { deleteUserMutation } from '@shared/urql/mutations/deleteUserMutation';
 import { useTranslation } from 'react-i18next';
 import { useFolderNameFormatter } from '../../i18n/useFolderNameFormatter';
@@ -65,6 +66,7 @@ export const ManageUser = ({
     },
   );
   const [error, setError] = useState('');
+  const passwordTooLong = (password?.length ?? 0) > maxAdminPasswordLength;
 
   const invalidUsername = username === '' || name === '';
   const isRootAdmin = id === '1';
@@ -97,7 +99,13 @@ export const ManageUser = ({
     };
     void mutate(data).then(({ error }) => {
       if (error) {
-        setError(error.toString());
+        setError(
+          error.graphQLErrors.some(
+            ({ extensions }) => extensions['code'] === 'PASSWORD_HASH_BUSY',
+          )
+            ? t('security.error.busy')
+            : error.toString(),
+        );
       } else {
         onClose();
       }
@@ -141,6 +149,13 @@ export const ManageUser = ({
               // placeholder="randomchars"
               value={password ?? ''}
               label={t('users.editor.password')}
+              error={
+                passwordTooLong
+                  ? t('users.editor.passwordTooLong', {
+                      max: maxAdminPasswordLength,
+                    })
+                  : undefined
+              }
               onChange={(e) => setPassword(e.currentTarget.value)}
             />
 
@@ -212,7 +227,10 @@ export const ManageUser = ({
             ) : (
               <Box />
             )}
-            <Button disabled={invalidUsername} onClick={onSave}>
+            <Button
+              disabled={invalidUsername || passwordTooLong}
+              onClick={onSave}
+            >
               <SaveIcon />
               {exists ? t('common.save') : t('users.editor.create')}
             </Button>

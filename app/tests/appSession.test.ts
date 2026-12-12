@@ -140,6 +140,38 @@ describe('renewable app sessions', () => {
     expect(result.data?.me.id).toBe('1');
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
+  it('recovers an ordinary query after a server restart rejects the access token', async () => {
+    // A restarted server has a new signing key: valid sessions arrive as
+    // NOT_LOGGED_IN errors until the app refreshes.
+    fetchMock
+      .mockResolvedValueOnce(json({ errors: [authError] }))
+      .mockResolvedValueOnce(
+        json({ accessToken: fresh, refreshToken: 'rotated' }),
+      )
+      .mockResolvedValueOnce(json({ data: { folder: { id: '3' } } }));
+    const result = await api()
+      .query(
+        gql`
+          query Folder {
+            folder(id: "3") {
+              id
+            }
+          }
+        `,
+        {},
+      )
+      .toPromise();
+    expect(result.error).toBeUndefined();
+    expect(result.data).toEqual({ folder: { id: '3' } });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      'https://photos.example/picr/api/auth/refresh',
+    );
+    expect(
+      new Headers(fetchMock.mock.calls[2][1]?.headers).get('authorization'),
+    ).toBe(`Bearer ${fresh}`);
+    expect(store.get(loginDetailsAtom)?.refreshToken).toBe('rotated');
+  });
   it('returns an authentication rejection without a misleading network error after refresh expires', async () => {
     fetchMock
       .mockResolvedValueOnce(json({ data: { me: null } }))

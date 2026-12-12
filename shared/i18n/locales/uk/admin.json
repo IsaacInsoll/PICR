@@ -134,6 +134,7 @@
       "email": "Електронна пошта",
       "emailPlaceholder": "НАПРИКЛАД: kimk або kim@example.com",
       "password": "Пароль",
+      "passwordTooLong": "Використовуйте не більше {{max}} символів.",
       "enabled": "Увімкнено",
       "enabledDescription": "Чи може цей користувач увійти?",
       "access": "Доступ",

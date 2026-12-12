@@ -128,6 +128,7 @@
       "email": "Email",
       "emailPlaceholder": "EG: kimk or kim@example.com",
       "password": "Password",
+      "passwordTooLong": "Use at most {{max}} characters.",
       "enabled": "Enabled",
       "enabledDescription": "Can this user log in?",
       "access": "Access",

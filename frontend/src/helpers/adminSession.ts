@@ -182,12 +182,33 @@ export async function restoreAdminSession(): Promise<void> {
   }
 }
 
+const isRejectedSession = (error: unknown): error is AuthRequestError =>
+  error instanceof AuthRequestError &&
+  error.status === 401 &&
+  error.code === 'session_expired';
+
+/**
+ * A server restart invalidates every access token (the signing key lives only
+ * in memory), so a rejected session is refreshed and the request retried once.
+ * That is safe because every authenticated route checks the session before any
+ * side effect, so the rejection proves nothing ran. The retry happens only for
+ * the same account: after a logout or account switch the error is surfaced.
+ * Timeouts, network errors, `busy` and every other reply are never retried.
+ */
 export async function authenticatedRequest<T>(
   path: string,
   body: object = {},
 ): Promise<T> {
   const token = await refreshSession();
-  return authRequest<T>(path, body, `Bearer ${token}`);
+  const principal = adminSessionPrincipal(token);
+  try {
+    return await authRequest<T>(path, body, `Bearer ${token}`);
+  } catch (error) {
+    if (!isRejectedSession(error) || !principal) throw error;
+    const refreshed = await refreshSession(true);
+    if (adminSessionPrincipal(refreshed) !== principal) throw error;
+    return authRequest<T>(path, body, `Bearer ${refreshed}`);
+  }
 }
 
 export async function logoutAdmin(): Promise<void> {

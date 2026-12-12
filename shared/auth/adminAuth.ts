@@ -20,6 +20,9 @@ export interface AuthenticatorSetup {
   qrCode: string;
 }
 
+/** Longest admin password accepted anywhere, checked before any hashing. */
+export const maxAdminPasswordLength = 1024;
+
 export const adminAuthErrorCodes = [
   'refresh_in_progress',
   'invalid_credentials',

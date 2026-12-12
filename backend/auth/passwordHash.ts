@@ -1,4 +1,5 @@
 import { argon2, pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto';
+import { maxAdminPasswordLength } from '@shared/auth/adminAuth.js';
 import { picrConfig } from '../config/picrConfig.js';
 import { logger } from '../logger.js';
 import { runPasswordTask } from './passwordLimiter.js';
@@ -21,7 +22,7 @@ import { runPasswordTask } from './passwordLimiter.js';
  * Passwords are hashed exactly as received (UTF-8), never trimmed, normalized
  * or truncated: the wrapped verifier depends on matching the legacy encoding.
  */
-export const maxPasswordLength = 1024;
+export const maxPasswordLength = maxAdminPasswordLength;
 
 const memoryKiB = 65_536;
 const passes = 3;

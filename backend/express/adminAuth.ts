@@ -36,7 +36,10 @@ import {
   recordFailedLoginAttempt,
   recordSuccessfulLogin,
 } from '../auth/loginRateLimit.js';
-import type { AdminSecurityStatus } from '@shared/auth/adminAuth.js';
+import {
+  maxAdminPasswordLength,
+  type AdminSecurityStatus,
+} from '@shared/auth/adminAuth.js';
 import {
   nativeRedirectUris,
   type NativeAccount,
@@ -49,14 +52,14 @@ import {
 
 const credentials = z.object({
   username: z.string().min(1).max(255),
-  password: z.string().min(1).max(1024),
+  password: z.string().min(1).max(maxAdminPasswordLength),
 });
 const factorInput = z.object({
   challenge: z.string().min(1).max(128),
   code: z.string().min(1).max(128),
 });
 const securityInput = z.object({
-  password: z.string().min(1).max(1024),
+  password: z.string().min(1).max(maxAdminPasswordLength),
   code: z.string().min(1).max(128),
   action: z.enum(['disable', 'recovery', 'policy']),
   required: z.boolean().optional(),
@@ -293,7 +296,7 @@ export function registerAdminAuthRoutes(router: Router): void {
   route('/setup', async (req, res, signal) => {
     const { user, challenge } = await enrollmentIdentity(req);
     const input = z
-      .object({ password: z.string().max(1024).optional() })
+      .object({ password: z.string().max(maxAdminPasswordLength).optional() })
       .parse(req.body);
     if (!challenge) {
       const identity = {
