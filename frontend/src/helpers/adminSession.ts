@@ -10,7 +10,7 @@ import type {
 
 export class AuthRequestError extends Error {
   constructor(
-    public code: AdminAuthErrorCode | 'network_error',
+    public code: AdminAuthErrorCode | 'network_error' | 'session_changed',
     public status = 0,
   ) {
     super(code);
@@ -18,6 +18,14 @@ export class AuthRequestError extends Error {
 }
 const store = getDefaultStore();
 let refreshPromise: Promise<string> | undefined;
+// Advanced by explicit sign-in and sign-out, never by token rotation. Work
+// started under an older generation (a slow refresh, a retry) must not store,
+// clear or use credentials for the session that replaced it.
+let sessionGeneration = 0;
+const beginSessionGeneration = () => {
+  sessionGeneration++;
+  refreshPromise = undefined;
+};
 let lastActivity = Date.now();
 export const markAdminActivity = () => {
   lastActivity = Date.now();
@@ -119,8 +127,9 @@ export function adminSessionPrincipal(token: string): string {
 }
 
 export const acceptAdminSession = (result: AdminAuthResult) => {
-  if (result.status === 'authenticated')
-    setAdminAccessToken(result.accessToken);
+  if (result.status !== 'authenticated') return;
+  beginSessionGeneration();
+  setAdminAccessToken(result.accessToken);
 };
 
 export async function refreshSession(force = false): Promise<string> {
@@ -128,6 +137,7 @@ export async function refreshSession(force = false): Promise<string> {
   const token = store.get(authKeyAtom);
   if (!force && !adminAccessTokenNeedsRefresh()) return token;
   if (refreshPromise) return refreshPromise;
+  const generation = sessionGeneration;
   const refresh = async () => {
     // Cross-tab Web Locks serializes cookie rotation. Each tab obtains its own fresh access token.
     try {
@@ -146,25 +156,34 @@ export async function refreshSession(force = false): Promise<string> {
         await new Promise((resolve) => setTimeout(resolve, 500));
         result = await request();
       }
+      // Signed in or out meanwhile: this result belongs to the old session.
+      if (generation !== sessionGeneration)
+        throw new AuthRequestError('session_changed');
       if (!result.accessToken)
         throw new AuthRequestError('session_expired', 401);
       setAdminAccessToken(result.accessToken);
       return result.accessToken;
     } catch (error) {
-      if (error instanceof AuthRequestError && error.status === 401)
+      if (
+        generation === sessionGeneration &&
+        error instanceof AuthRequestError &&
+        error.status === 401
+      )
         store.set(authKeyAtom, '');
       throw error;
     }
   };
   const browserNavigator: Partial<Navigator> = navigator;
-  refreshPromise = (
+  const pending = (
     browserNavigator.locks
       ? browserNavigator.locks.request(`picr-auth:${withBasePath('')}`, refresh)
       : refresh()
   ).finally(() => {
-    refreshPromise = undefined;
+    // A newer session may already have started its own refresh.
+    if (refreshPromise === pending) refreshPromise = undefined;
   });
-  return refreshPromise;
+  refreshPromise = pending;
+  return pending;
 }
 
 export async function restoreAdminSession(): Promise<void> {
@@ -192,13 +211,15 @@ const isRejectedSession = (error: unknown): error is AuthRequestError =>
  * in memory), so a rejected session is refreshed and the request retried once.
  * That is safe because every authenticated route checks the session before any
  * side effect, so the rejection proves nothing ran. The retry happens only for
- * the same account: after a logout or account switch the error is surfaced.
+ * the same account and the same sign-in: after a logout, sign-in or account
+ * switch, even one made while the refresh was pending, the error is surfaced.
  * Timeouts, network errors, `busy` and every other reply are never retried.
  */
 export async function authenticatedRequest<T>(
   path: string,
   body: object = {},
 ): Promise<T> {
+  const generation = sessionGeneration;
   const token = await refreshSession();
   const principal = adminSessionPrincipal(token);
   try {
@@ -206,12 +227,17 @@ export async function authenticatedRequest<T>(
   } catch (error) {
     if (!isRejectedSession(error) || !principal) throw error;
     const refreshed = await refreshSession(true);
-    if (adminSessionPrincipal(refreshed) !== principal) throw error;
+    if (
+      generation !== sessionGeneration ||
+      adminSessionPrincipal(refreshed) !== principal
+    )
+      throw error;
     return authRequest<T>(path, body, `Bearer ${refreshed}`);
   }
 }
 
 export async function logoutAdmin(): Promise<void> {
+  beginSessionGeneration();
   await authRequest('logout');
   store.set(authKeyAtom, '');
 }

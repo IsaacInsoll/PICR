@@ -2,9 +2,11 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { getDefaultStore } from 'jotai';
 import { authKeyAtom } from '../atoms/authAtom';
 import {
+  acceptAdminSession,
   authenticatedRequest,
   authRequest,
   AuthRequestError,
+  logoutAdmin,
   restoreAdminSession,
   setAdminAccessToken,
 } from './adminSession';
@@ -132,4 +134,59 @@ test.each([
     AuthRequestError,
   );
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+/** The refresh call stays pending until the test settles it. */
+function pendingRefresh() {
+  let settle: (response: Response) => void = () => undefined;
+  const refresh = new Promise<Response>((resolve) => {
+    settle = resolve;
+  });
+  fetchMock.mockImplementation(async (input) => {
+    const path = String(input);
+    if (path.includes('api/auth/refresh')) return refresh;
+    if (path.includes('api/auth/logout')) return json({ success: true });
+    return json({ error: 'session_expired' }, 401);
+  });
+  return settle;
+}
+const callsTo = (path: string) =>
+  fetchMock.mock.calls.filter(([input]) => String(input).includes(path)).length;
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test.each([
+  ['succeeds', () => json({ accessToken: token(1, 'late-for-a') })],
+  ['is rejected', () => json({ error: 'session_expired' }, 401)],
+])(
+  'switching account while a refresh is pending: a late refresh that %s cannot touch the new session or replay',
+  async (_name, lateReply) => {
+    setAdminAccessToken(token(1, 'account-a'));
+    const settle = pendingRefresh();
+    const request = authenticatedRequest('change');
+    await flush();
+    expect(callsTo('api/auth/refresh')).toBe(1);
+
+    const accountB = token(2, 'account-b');
+    acceptAdminSession({ status: 'authenticated', accessToken: accountB });
+    settle(lateReply());
+
+    await expect(request).rejects.toBeInstanceOf(AuthRequestError);
+    expect(getDefaultStore().get(authKeyAtom)).toBe(accountB);
+    // The original request only: nothing was replayed.
+    expect(callsTo('api/auth/change')).toBe(1);
+  },
+);
+
+test('logging out while a refresh is pending: a late success does not sign back in or replay', async () => {
+  setAdminAccessToken(token(1, 'signed-in'));
+  const settle = pendingRefresh();
+  const request = authenticatedRequest('change');
+  await flush();
+
+  await logoutAdmin();
+  settle(json({ accessToken: token(1, 'late') }));
+
+  await expect(request).rejects.toBeInstanceOf(AuthRequestError);
+  expect(getDefaultStore().get(authKeyAtom)).toBe('');
+  expect(callsTo('api/auth/change')).toBe(1);
 });

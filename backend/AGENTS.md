@@ -626,6 +626,9 @@ Rules that are easy to break:
   queued work is dropped: REST handlers receive it from the route wrapper and
   GraphQL resolvers read `context.signal` (both from
   `helpers/disconnectSignal.ts`).
+  Register disconnect tracking before asynchronous context/authentication
+  lookups, and handle an already-destroyed response: a `close` event that fired
+  before listener registration will not fire again.
 - **Never hash inside a transaction or while holding `lockAdmin`.** Verify
   against a snapshot first, then recheck `credentialsUnchanged()` (hash and
   `authVersion`) on the locked row and fail with `invalid_credentials` if it
@@ -636,10 +639,6 @@ Rules that are easy to break:
   `.set({ ...previouslyReadRow })`: a stale `hashedPassword` or `authVersion`
   would undo a concurrent password change, rehash or session revocation.
   `editUser` edits public links only and refuses admin rows.
-  Review the public-link `editUser` mutation too: it currently fetches by ID
-  without enforcing `userType === 'Link'` and writes the complete fetched row.
-  It must not provide an alternate writer for admin credential fields or
-  `authVersion`.
 - **Rehashing** (`scheduleRehash`) runs after the password step succeeds, even
   when the response is `second_factor_required` or `enrollment_required`,
   because `completeSecondFactor()` never receives the password. It is a

@@ -1280,6 +1280,13 @@ refresh uses its issued lifetime (`exp - iat`) and `performance.now()` from
 receipt, not the browser's wall clock. The auth exchange queues GraphQL work;
 `refreshSession` still coordinates HTTP settings calls and browser tabs.
 
+Refresh responses must be bound to the local login/logout generation, not just
+the user ID in the returned token. A delayed refresh can otherwise overwrite a
+new login and make a stale REST operation pass its account-identity check.
+Regression tests must hold the refresh response pending while switching accounts
+or logging out, and verify that neither success nor failure changes the newer
+session or replays the old operation.
+
 Administrator authenticator and server-wide 2FA policy controls live in compact
 responsive cards above the users list in Settings → Users & Security. Keep the
 `users` route for this combined tab; the former `security` route redirects to it

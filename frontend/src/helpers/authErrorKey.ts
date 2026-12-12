@@ -18,6 +18,7 @@ export const authErrorKey = (error: unknown) => {
     case 'enrollment_required':
       return 'security.error.enrollment_required';
     case 'session_expired':
+    case 'session_changed':
       return 'security.error.session_expired';
     case 'network_error':
       return 'security.error.network_error';

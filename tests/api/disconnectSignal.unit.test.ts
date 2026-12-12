@@ -59,3 +59,27 @@ test('does not abort after a completed response or once the body is read', async
   );
   expect(signal.aborted).toBe(false);
 });
+
+test('a response that already closed aborts immediately', async () => {
+  let late: AbortSignal | undefined;
+  await withServer(
+    (res) => {
+      // Simulates async work (authentication, lookups) finishing after the
+      // client left: a listener attached now would never see `close`.
+      res.on('close', () => {
+        late = disconnectSignal(res);
+      });
+    },
+    (port) =>
+      new Promise((resolve) => {
+        const req = request({ port, method: 'POST' });
+        req.on('error', () => resolve());
+        req.end('{}');
+        setTimeout(() => {
+          req.destroy();
+          resolve();
+        }, 50);
+      }),
+  );
+  expect(late?.aborted).toBe(true);
+});
