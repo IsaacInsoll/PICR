@@ -85,7 +85,9 @@ const resolver: PicrResolver<object, MutationEditAdminUserArgs> = async (
   }
 
   // Hash before writing, outside any transaction: Argon2id is slow by design.
-  const hashedPassword = pass ? await hashForMutation(pass) : undefined;
+  const hashedPassword = pass
+    ? await hashForMutation(pass, context.signal)
+    : undefined;
 
   if (adminUser) {
     const invalidateSessions =
@@ -145,9 +147,12 @@ const resolver: PicrResolver<object, MutationEditAdminUserArgs> = async (
   return { ...created, folder: dbFolderForId(created.folderId) };
 };
 
-const hashForMutation = async (password: string): Promise<string> => {
+const hashForMutation = async (
+  password: string,
+  signal?: AbortSignal,
+): Promise<string> => {
   try {
-    return await hashPassword(password);
+    return await hashPassword(password, signal);
   } catch (error) {
     if (error instanceof PasswordBusyError)
       throw new GraphQLError(

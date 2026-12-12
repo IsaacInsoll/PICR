@@ -28,6 +28,7 @@ import { PasswordTooLongError, verifyPassword } from '../auth/passwordHash.js';
 import { PasswordBusyError } from '../auth/passwordLimiter.js';
 import { scheduleRehash } from '../auth/passwordRehash.js';
 import { getBasePrefix } from './basePath.js';
+import { disconnectSignal } from '../helpers/disconnectSignal.js';
 import { picrConfig } from '../config/picrConfig.js';
 import { logger } from '../logger.js';
 import {
@@ -151,12 +152,9 @@ export function registerAdminAuthRoutes(router: Router): void {
   ) =>
     auth.post(path, async (req, res) => {
       // Lets queued password work be dropped when the client disconnects.
-      const disconnected = new AbortController();
-      res.on('close', () => {
-        if (!res.writableFinished) disconnected.abort();
-      });
+      const signal = disconnectSignal(res);
       try {
-        await handler(req, res, disconnected.signal);
+        await handler(req, res, signal);
       } catch (error) {
         if (error instanceof PasswordBusyError) {
           res.set('Retry-After', busyRetryAfterSeconds);

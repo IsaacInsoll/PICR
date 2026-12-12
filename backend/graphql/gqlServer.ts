@@ -8,7 +8,8 @@ import { extraUserProps } from '@shared/extraUserProps.js';
 import { UserType } from '@shared/gql/graphql.js';
 import { galleryPasscodeHeader } from '@shared/auth/galleryPasscode.js';
 import { visibilityHeader } from '@shared/realVisit.js';
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { disconnectSignal } from '../helpers/disconnectSignal.js';
 import { createOnViewScanSet } from '../filesystem/onViewScan.js';
 import { resolvePublicLinkAttempt } from '../auth/publicLinkAttempt.js';
 import {
@@ -19,7 +20,8 @@ import {
 
 type GraphqlHttpContextRequest = {
   headers: IncomingCustomHeaders;
-  raw?: IncomingMessage & { ip?: string };
+  // Express's request, which also carries its response.
+  raw?: IncomingMessage & { ip?: string; res?: ServerResponse };
 };
 
 const firstHeader = (
@@ -88,6 +90,7 @@ export const gqlServer = createHandler({
       user,
       userHomeFolder,
       scanFolderIds,
+      signal: request.raw?.res ? disconnectSignal(request.raw.res) : undefined,
       ...extra,
     } as Record<string, unknown>;
   },

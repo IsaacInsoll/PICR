@@ -51,7 +51,10 @@ const resolver: PicrResolver<object, MutationEditUserArgs> = async (
   let user: UserFields | undefined;
   if (params.id) {
     user = await dbUserForId(params.id);
-    if (!user) throw new GraphQLError('No user found for ID: ' + params.id);
+    // This mutation edits public links only. Admin accounts are edited through
+    // editAdminUser; never let a link edit touch their credentials.
+    if (user?.userType !== UserType.Link)
+      throw new GraphQLError('No public link found for ID: ' + params.id);
     const userFolder = await dbFolderForId(user.folderId);
     if (!userFolder)
       throw new GraphQLError('User has invalid folder: ' + user.folderId);
@@ -97,32 +100,54 @@ const resolver: PicrResolver<object, MutationEditUserArgs> = async (
   }
 
   if (user) {
-    user.folderId = params.folderId;
-    user.name = params.name;
-    user.username = params.username ?? null;
-    user.uuid = params.uuid;
-    user.enabled = params.enabled;
-    user.commentPermissions = params.commentPermissions;
-    user.linkMode = params.linkMode ?? LinkMode.FinalDelivery;
-    user.publicationState =
-      params.publicationState ?? user.publicationState ?? 'published';
-    if (params.estimatedDeliveryAt !== undefined) {
-      user.estimatedDeliveryAt = params.estimatedDeliveryAt
-        ? new Date(params.estimatedDeliveryAt)
-        : null;
-    }
-    if (params.comingSoonMessage !== undefined) {
-      user.comingSoonMessage = comingSoonMessage;
-    }
-    if (params.galleryPasscode !== undefined) {
-      user.galleryPasscode = normalizeGalleryPasscode(params.galleryPasscode);
-    }
-    if (params.expiresAt !== undefined) {
-      user.expiresAt = params.expiresAt ? new Date(params.expiresAt) : null;
-    }
-    user.updatedAt = new Date();
-    await db.update(dbUser).set(user).where(eq(dbUser.id, user.id));
-    return { ...userToJSON(user), folder: dbFolderForId(user.folderId) };
+    // Name every column written. Never write back the row read above: a stale
+    // copy would undo concurrent changes.
+    const updated = (
+      await db
+        .update(dbUser)
+        .set({
+          folderId: params.folderId,
+          name: params.name,
+          username: params.username ?? null,
+          uuid: params.uuid,
+          enabled: params.enabled,
+          commentPermissions: params.commentPermissions,
+          linkMode: params.linkMode ?? LinkMode.FinalDelivery,
+          ...(params.publicationState
+            ? { publicationState: params.publicationState }
+            : user.publicationState
+              ? {}
+              : { publicationState: 'published' as const }),
+          ...(params.estimatedDeliveryAt !== undefined
+            ? {
+                estimatedDeliveryAt: params.estimatedDeliveryAt
+                  ? new Date(params.estimatedDeliveryAt)
+                  : null,
+              }
+            : {}),
+          ...(params.comingSoonMessage !== undefined
+            ? { comingSoonMessage }
+            : {}),
+          ...(params.galleryPasscode !== undefined
+            ? {
+                galleryPasscode: normalizeGalleryPasscode(
+                  params.galleryPasscode,
+                ),
+              }
+            : {}),
+          ...(params.expiresAt !== undefined
+            ? {
+                expiresAt: params.expiresAt ? new Date(params.expiresAt) : null,
+              }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(and(eq(dbUser.id, user.id), eq(dbUser.userType, 'Link')))
+        .returning()
+    ).at(0);
+    if (!updated)
+      throw new GraphQLError('No public link found for ID: ' + params.id);
+    return { ...userToJSON(updated), folder: dbFolderForId(updated.folderId) };
   }
 
   const newUser = await db

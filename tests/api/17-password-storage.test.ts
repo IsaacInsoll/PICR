@@ -11,6 +11,8 @@ import {
 import backendPackage from '../../backend/package.json';
 import { editAdminUserMutation } from '../../shared/urql/mutations/editAdminUserMutation';
 import { deleteUserMutation } from '../../shared/urql/mutations/deleteUserMutation';
+import { editUserMutation } from '../../shared/urql/mutations/editUserMutation';
+import { CommentPermissions } from '../../shared/gql/graphql';
 import type {
   AdminAuthResult,
   AuthenticatorSetup,
@@ -332,4 +334,41 @@ test('a restart invalidates access tokens while refresh sessions survive, with a
 
   const owner = await ownerClient();
   await owner.mutation(deleteUserMutation, { id: mfaUser.id }).toPromise();
+});
+
+test('the public-link editor cannot modify an admin account', async () => {
+  const target = await createAdmin('link-editor-target-password');
+  const before = (
+    await pool.query<{
+      hashedPassword: string;
+      authVersion: number;
+      username: string;
+      uuid: string | null;
+    }>(
+      'SELECT "hashedPassword", "authVersion", username, uuid FROM "Users" WHERE id = $1',
+      [target.id],
+    )
+  ).rows[0];
+  const owner = await ownerClient();
+  const attempt = await owner
+    .mutation(editUserMutation, {
+      id: target.id,
+      folderId: '1',
+      name: 'Not a link',
+      commentPermissions: CommentPermissions.Read,
+      enabled: true,
+      uuid: `not-a-link-${randomUUID()}`,
+    })
+    .toPromise();
+  expect(attempt.error?.message).toContain('No public link found');
+  expect(
+    (
+      await pool.query(
+        'SELECT "hashedPassword", "authVersion", username, uuid FROM "Users" WHERE id = $1',
+        [target.id],
+      )
+    ).rows[0],
+  ).toEqual(before);
+  expect((await login(target.username, target.password)).status).toBe(200);
+  await owner.mutation(deleteUserMutation, { id: target.id }).toPromise();
 });

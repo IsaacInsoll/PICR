@@ -63,10 +63,13 @@ const { editAdminUser } =
   await import('../../backend/graphql/mutations/editAdminUser.js');
 const { scheduleRehash } = await import('../../backend/auth/passwordRehash.js');
 
-const edit = (params: Record<string, unknown>) =>
-  editAdminUser.resolve({}, { id: '7', folderId: '3', name: 'Ed', ...params }, {
-    // contextPermissions is mocked; the context is never read.
-  } as never);
+const edit = (params: Record<string, unknown>, signal?: AbortSignal) =>
+  editAdminUser.resolve(
+    {},
+    { id: '7', folderId: '3', name: 'Ed', ...params },
+    // contextPermissions is mocked; only the disconnect signal is read.
+    { signal } as never,
+  );
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 beforeEach(() => {
@@ -116,6 +119,20 @@ test('passwords outside the length limits are rejected before hashing', async ()
 
 test('a busy hasher returns a retryable GraphQL error and writes nothing', async () => {
   mocks.hashPassword.mockRejectedValueOnce(new PasswordBusyError('timeout'));
+  await expect(edit({ password: 'a-new-password' })).rejects.toMatchObject({
+    extensions: { code: 'PASSWORD_HASH_BUSY' },
+  });
+  expect(mocks.updates).toEqual([]);
+});
+
+test('a password edit passes the request disconnect signal to the hasher', async () => {
+  const signal = new AbortController().signal;
+  await edit({ password: 'a-new-password' }, signal);
+  expect(mocks.hashPassword).toHaveBeenCalledWith('a-new-password', signal);
+});
+
+test('a disconnected password edit is dropped and writes nothing', async () => {
+  mocks.hashPassword.mockRejectedValueOnce(new PasswordBusyError('cancelled'));
   await expect(edit({ password: 'a-new-password' })).rejects.toMatchObject({
     extensions: { code: 'PASSWORD_HASH_BUSY' },
   });

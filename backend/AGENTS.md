@@ -622,16 +622,24 @@ Rules that are easy to break:
   concurrency 1, at most 8 waiting, a 10 s maximum wait. Overflow throws
   `PasswordBusyError`; REST maps it to `503 {"error":"busy"}` with
   `Retry-After`, GraphQL to `PASSWORD_HASH_BUSY`. Busy is never counted as a
-  failed login. Pass the request's `AbortSignal` so a disconnected client's
-  queued work is dropped.
+  failed login. Pass the request's disconnect signal so a disconnected client's
+  queued work is dropped: REST handlers receive it from the route wrapper and
+  GraphQL resolvers read `context.signal` (both from
+  `helpers/disconnectSignal.ts`).
 - **Never hash inside a transaction or while holding `lockAdmin`.** Verify
   against a snapshot first, then recheck `credentialsUnchanged()` (hash and
   `authVersion`) on the locked row and fail with `invalid_credentials` if it
   moved.
 - **Unknown and ineligible accounts still pay the cost:** `verifyPassword()`
   checks missing, malformed and unverifiable records against a dummy record.
-- **Writes to `Users` name their columns.** Never `.set({ ...previouslyReadRow })`:
-  a stale `hashedPassword` would undo a concurrent password change or rehash.
+- **Writes to `Users` name their columns.** Never `.set(previouslyReadRow)` or
+  `.set({ ...previouslyReadRow })`: a stale `hashedPassword` or `authVersion`
+  would undo a concurrent password change, rehash or session revocation.
+  `editUser` edits public links only and refuses admin rows.
+  Review the public-link `editUser` mutation too: it currently fetches by ID
+  without enforcing `userType === 'Link'` and writes the complete fetched row.
+  It must not provide an alternate writer for admin credential fields or
+  `authVersion`.
 - **Rehashing** (`scheduleRehash`) runs after the password step succeeds, even
   when the response is `second_factor_required` or `enrollment_required`,
   because `completeSecondFactor()` never receives the password. It is a

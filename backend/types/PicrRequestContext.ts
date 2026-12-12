@@ -9,4 +9,6 @@ export type PicrRequestContext = {
   userHomeFolder?: FolderFields;
   headers: IncomingCustomHeaders;
   scanFolderIds?: Set<number>;
+  // Aborts when the client disconnects before the response is sent.
+  signal?: AbortSignal;
 } & ExtraUserProps;
