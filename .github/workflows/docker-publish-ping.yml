@@ -69,7 +69,7 @@ jobs:
     needs: [version, build]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-24.04
-    # Holds DOCKERHUB_TOKEN; the environment's reviewer approves each publish.
+    # Holds DOCKERHUB_TOKEN, which only `master` and release tags may use.
     environment: release
     # Only this job writes: it pushes the ping-v* marker tag after publishing,
     # which is also why its checkout keeps the token for `git push`.

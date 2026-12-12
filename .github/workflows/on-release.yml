@@ -24,3 +24,6 @@ jobs:
         isaacinsoll/picr:${{ github.ref_name }}
         isaacinsoll/picr:latest
       version: ${{ github.ref_name }}
+    # Only the `release` environment holds this secret; pass it by name.
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}

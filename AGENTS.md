@@ -558,14 +558,22 @@ Workflow hardening invariants:
   (`contents: write`, to push its marker tag) and the docs `deploy` job.
 - Checkouts use `persist-credentials: false`, except the Ping `publish` job,
   whose `git push` of the marker tag relies on the persisted token.
-- `DOCKERHUB_TOKEN` is an environment secret of the `release` environment,
-  which requires reviewer approval. Jobs that publish images declare
-  `environment: release`. Do not reintroduce `secrets: inherit` or pass the
-  token from callers: a reusable workflow job with `environment:` reads
-  environment secrets directly, and a repository-level copy would bypass the
-  approval gate. The environment's deployment policy must allow release tags
-  (bare semver such as `1.7.3`) and `master`, because Ping publishes and manual
-  commit-image builds both run from `master`.
+- `DOCKERHUB_TOKEN` exists only as a secret of the `release` environment, whose
+  deployment policy allows release tags (bare semver such as `1.7.3`) and
+  `master`; Ping publishes and manual commit-image builds both run from
+  `master`. The environment deliberately has no required reviewer: for a
+  one-maintainer project the per-publish approval was judged not worth the
+  friction, and the branch/tag policy is what keeps the token away from PRs,
+  forks and other branches. Jobs that publish images declare
+  `environment: release`. Do not add a repository-level copy of the token; it
+  would be available outside that policy.
+- A reusable workflow job with `environment:` reads the environment's secrets
+  only if the caller passes them: GitHub resolves an unpassed secret to an empty
+  string without an error, even when it exists only in the environment. Callers
+  of `docker-publish.yml` therefore pass `DOCKERHUB_TOKEN` by name (not
+  `secrets: inherit`), the workflow declares it `required: true`, and its first
+  step fails fast when the value is empty. Non-reusable jobs such as Ping's
+  `publish` read environment secrets directly.
 
 Docker Dependabot updates cover `/` and `/ping` together, weekly, within Node's
 current major. Review `.nvmrc` and package engine pins alongside Docker Node

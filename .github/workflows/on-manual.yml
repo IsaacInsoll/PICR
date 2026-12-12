@@ -25,3 +25,6 @@ jobs:
       development_build_sha: ${{ needs.vars.outputs.short_sha }}
       image_tags: isaacinsoll/picr:commit-${{ needs.vars.outputs.short_sha }}
       version: ${{ github.ref_name }}
+    # Only the `release` environment holds this secret; pass it by name.
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}

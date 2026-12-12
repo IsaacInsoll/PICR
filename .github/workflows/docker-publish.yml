@@ -15,6 +15,11 @@ on:
       version:
         required: true
         type: string
+    secrets:
+      # Callers must pass this by name even though it exists only as a
+      # `release` environment secret; an unpassed secret is silently empty.
+      DOCKERHUB_TOKEN:
+        required: true
 
 permissions:
   contents: read
@@ -22,11 +27,21 @@ permissions:
 jobs:
   docker_build:
     runs-on: ubuntu-24.04
-    # DOCKERHUB_TOKEN is an environment secret of `release`, which requires a
-    # reviewer's approval. A reusable workflow reads environment secrets
-    # directly, so callers do not pass (or inherit) any secrets.
+    # DOCKERHUB_TOKEN is an environment secret of `release`, which only
+    # `master` and release tags may use. The environment selects where the
+    # secret is read from, but callers still pass it by name.
     environment: release
     steps:
+      - name: Check Docker Hub token
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        # `required: true` only proves the caller passed the name, not that it
+        # has a value. Fail here rather than after the ten-minute image build.
+        run: |
+          if [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo '::error::DOCKERHUB_TOKEN is empty. Pass it from the caller and set it on the release environment.'
+            exit 1
+          fi
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
