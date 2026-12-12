@@ -833,6 +833,7 @@
       "invalid_code": "Dieser Code ist falsch oder wurde bereits verwendet. Versuche einen neuen Code.",
       "challenge_expired": "Dieser Vorgang ist abgelaufen. Beginne erneut.",
       "rate_limited": "Zu viele fehlgeschlagene Versuche. Warte vor dem nächsten Versuch.",
+      "busy": "PICR ist gerade ausgelastet. Warte einige Sekunden und versuche es erneut.",
       "mfa_unavailable": "Zwei-Faktor-Authentifizierung ist nicht verfügbar. Bitte den Serverbetreiber, den Verschlüsselungsschlüssel zu prüfen.",
       "enrollment_required": "Dieser Server verlangt 2FA. Sie kann nicht deaktiviert werden.",
       "session_expired": "Deine Sitzung ist abgelaufen. Melde dich erneut an.",

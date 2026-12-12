@@ -2,7 +2,7 @@ import { cleanupAdminAuth } from './auth/adminSessions.js';
 import pkg from './package.json' with { type: 'json' };
 import { fileWatcher } from './filesystem/fileWatcher.js';
 import { setupRootFolder } from './filesystem/events/addFolder.js';
-import { envPassword } from './boot/envPassword.js';
+import { envPassword, warnIfDefaultPassword } from './boot/envPassword.js';
 import { expressServer } from './express/express.js';
 import { dbMigrate, type DbMigrationContext } from './boot/dbMigrate.js';
 import { log } from './logger.js';
@@ -29,7 +29,7 @@ export const server = async () => {
   const rootFolder = await setupRootFolder();
   if (!rootFolder) throw new Error('Root folder failed to initialize');
   detectInodeSupport();
-  await envPassword();
+  const createdInitialAdmin = await envPassword();
   const authCleanup = setInterval(
     () => {
       void cleanupAdminAuth().catch((error) =>
@@ -43,6 +43,10 @@ export const server = async () => {
   const express = expressServer();
   const httpServer = express.listen(picrConfig.port, () => {
     logStartupBanner(picrConfig);
+    if (!createdInitialAdmin)
+      void warnIfDefaultPassword().catch((error: unknown) =>
+        log('error', `Default password check failed: ${String(error)}`),
+      );
   });
   const scheduledScan = { stop: undefined as (() => void) | undefined };
 

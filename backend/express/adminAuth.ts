@@ -22,9 +22,11 @@ import {
   completeSecondFactor,
   confirmAuthenticator,
   passwordLogin,
-  passwordMatches,
   setupAuthenticator,
 } from '../auth/adminFactors.js';
+import { PasswordTooLongError, verifyPassword } from '../auth/passwordHash.js';
+import { PasswordBusyError } from '../auth/passwordLimiter.js';
+import { scheduleRehash } from '../auth/passwordRehash.js';
 import { getBasePrefix } from './basePath.js';
 import { picrConfig } from '../config/picrConfig.js';
 import { logger } from '../logger.js';
@@ -59,6 +61,9 @@ const securityInput = z.object({
   required: z.boolean().optional(),
 });
 const cookieName = 'picr_refresh';
+// Password hashing is bounded to protect the server; a full queue clears in a
+// second or two at the measured cost per operation.
+const busyRetryAfterSeconds = '3';
 const refreshCookie = (req: Request): string | undefined =>
   req.headers.cookie
     ?.split(';')
@@ -138,13 +143,27 @@ export function registerAdminAuthRoutes(router: Router): void {
   auth.use(express.json({ limit: '8kb' }));
   const route = (
     path: string,
-    handler: (req: Request, res: Response) => Promise<void>,
+    handler: (
+      req: Request,
+      res: Response,
+      signal: AbortSignal,
+    ) => Promise<void>,
   ) =>
     auth.post(path, async (req, res) => {
+      // Lets queued password work be dropped when the client disconnects.
+      const disconnected = new AbortController();
+      res.on('close', () => {
+        if (!res.writableFinished) disconnected.abort();
+      });
       try {
-        await handler(req, res);
+        await handler(req, res, disconnected.signal);
       } catch (error) {
-        if (error instanceof AdminAuthError)
+        if (error instanceof PasswordBusyError) {
+          res.set('Retry-After', busyRetryAfterSeconds);
+          res.status(503).json({ error: 'busy' });
+        } else if (error instanceof PasswordTooLongError)
+          res.status(400).json({ error: 'invalid_request' });
+        else if (error instanceof AdminAuthError)
           res.status(error.status).json({ error: error.code });
         else if (error instanceof z.ZodError)
           res.status(400).json({ error: 'invalid_request' });
@@ -157,11 +176,11 @@ export function registerAdminAuthRoutes(router: Router): void {
         }
       }
     });
-  route('/login', async (req, res) => {
+  route('/login', async (req, res, signal) => {
     const input = credentials.parse(req.body);
     sendSession(
       res,
-      await passwordLogin(input.username, input.password, req.ip),
+      await passwordLogin(input.username, input.password, req.ip, signal),
       req,
     );
   });
@@ -273,7 +292,7 @@ export function registerAdminAuthRoutes(router: Router): void {
     };
     res.json(status);
   });
-  route('/setup', async (req, res) => {
+  route('/setup', async (req, res, signal) => {
     const { user, challenge } = await enrollmentIdentity(req);
     const input = z
       .object({ password: z.string().max(1024).optional() })
@@ -285,10 +304,17 @@ export function registerAdminAuthRoutes(router: Router): void {
       };
       if (isLoginBlocked(identity))
         throw new AdminAuthError('rate_limited', 429);
-      if (!input.password || !passwordMatches(user, input.password)) {
+      const check = input.password
+        ? await verifyPassword(user.hashedPassword, input.password, signal)
+        : undefined;
+      if (!input.password || !check?.valid) {
         recordFailedLoginAttempt(identity);
         throw new AdminAuthError('invalid_credentials');
       }
+      res.json(await setupAuthenticator(user.id, user));
+      if (check.needsRehash)
+        scheduleRehash(user.id, user.hashedPassword, input.password);
+      return;
     }
     res.json(await setupAuthenticator(user.id));
   });
@@ -332,7 +358,7 @@ export function registerAdminAuthRoutes(router: Router): void {
       throw error;
     }
   });
-  route('/change', async (req, res) => {
+  route('/change', async (req, res, signal) => {
     const user = await currentAdmin(req);
     const input = securityInput.parse(req.body);
     if (input.action === 'policy' && input.required === undefined)
@@ -351,6 +377,7 @@ export function registerAdminAuthRoutes(router: Router): void {
           input.code,
           input.action,
           input.required,
+          signal,
         ),
         req,
       );

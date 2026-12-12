@@ -13,7 +13,6 @@ import {
 } from 'drizzle-orm';
 import type { IPicrConfiguration } from '../config/IPicrConfiguration.js';
 import { dirname } from 'path';
-import { randomBytes } from 'node:crypto';
 import {
   dbAccessLog,
   dbBranding,
@@ -25,6 +24,7 @@ import {
 import { log } from '../logger.js';
 import { runThumbnailHashMigrationIfNeeded } from './migrateThumbnailHashes.js';
 import { assertDatabaseVersionCompatible } from './dbVersionGuard.js';
+import { migratePasswordStorage } from './migratePasswordStorage.js';
 import {
   compareFilesForIdentity,
   mergeDuplicateFileRows,
@@ -43,21 +43,7 @@ export const dbMigrate = async (
   const opts = await getServerOptions();
   assertDatabaseVersionCompatible(opts, config.version);
 
-  if (!opts.tokenSecret) {
-    if (config.tokenSecret) {
-      log(
-        'info',
-        " ℹ️ Updating token secret in database. You don't need it in .ENV anymore\n",
-        true,
-      );
-      await setServerOptions({ tokenSecret: config.tokenSecret });
-    } else {
-      config.tokenSecret = randomBytes(64).toString('hex');
-      await setServerOptions({ tokenSecret: config.tokenSecret });
-    }
-  } else {
-    config.tokenSecret = opts.tokenSecret;
-  }
+  await migratePasswordStorage(config, opts);
 
   const lastBootedVersion = opts.lastBootedVersion;
   if (lastBootedVersion && valid(lastBootedVersion)) {

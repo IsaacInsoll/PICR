@@ -33,7 +33,12 @@ export interface IPicrConfiguration {
   videoAccelerationCodecs?: string[];
   inodeSupport: 'enabled' | 'disabled' | 'unknown';
   inodeSupportReason: string;
-  tokenSecret?: string;
+  // Salt for legacy and wrapped admin password hashes, loaded from
+  // ServerOptions.tokenSecret at boot. Signs nothing.
+  legacyPasswordSalt?: string;
+  // The TOKEN_SECRET env value. Ignored, except to adopt it as the legacy salt
+  // for an install that predates storing it in the database (before 0.7.11).
+  tokenSecretEnv?: string;
   mfaEncryptionKey?: string;
   pingToken?: string;
   // Initial admin account for first boot (no users yet). Password falls back to

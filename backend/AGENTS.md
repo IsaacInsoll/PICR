@@ -601,8 +601,74 @@ on PostgreSQL's foreign-key lock. Failed challenge attempts are reserved outside
 the verification transaction so rolling back an invalid code retains the count.
 
 `initDb()` returns its underlying pool for short-lived CLI tools to close. The
-server owns its long-lived pool. MFA secrets use a separate environment/file key;
-the JWT signing secret in `ServerOptions` is not a database-leak encryption boundary.
+server owns its long-lived pool. MFA secrets use a separate environment/file key.
+
+### Password Storage and Signing Key
+
+Admin passwords are Argon2id through Node's built-in `crypto.argon2`
+(`auth/passwordHash.ts`): m = 64 MiB, t = 3, p = 1, a 16-byte salt per password
+and a 32-byte tag, stored as a PHC string. The parser accepts exactly three
+formats, each with one fixed cost profile, so a stored value can never request
+arbitrary memory or CPU:
+
+- direct: `$argon2id$v=19$m=65536,t=3,p=1$…`;
+- wrapped: `$picr-pbkdf2-argon2id$…`, Argon2id over the pre-1.8 PBKDF2 hex digest;
+- raw legacy: 128 lowercase hex characters (PBKDF2-HMAC-SHA512, 1,000
+  iterations), present only until the boot step wraps it.
+
+Rules that are easy to break:
+
+- **Every hash operation goes through `runPasswordTask`** (`auth/passwordLimiter.ts`):
+  concurrency 1, at most 8 waiting, a 10 s maximum wait. Overflow throws
+  `PasswordBusyError`; REST maps it to `503 {"error":"busy"}` with
+  `Retry-After`, GraphQL to `PASSWORD_HASH_BUSY`. Busy is never counted as a
+  failed login. Pass the request's `AbortSignal` so a disconnected client's
+  queued work is dropped.
+- **Never hash inside a transaction or while holding `lockAdmin`.** Verify
+  against a snapshot first, then recheck `credentialsUnchanged()` (hash and
+  `authVersion`) on the locked row and fail with `invalid_credentials` if it
+  moved.
+- **Unknown and ineligible accounts still pay the cost:** `verifyPassword()`
+  checks missing, malformed and unverifiable records against a dummy record.
+- **Writes to `Users` name their columns.** Never `.set({ ...previouslyReadRow })`:
+  a stale `hashedPassword` would undo a concurrent password change or rehash.
+- **Rehashing** (`scheduleRehash`) runs after the password step succeeds, even
+  when the response is `second_factor_required` or `enrollment_required`,
+  because `completeSecondFactor()` never receives the password. It is a
+  compare-and-set on the verified hash, so a concurrent change always wins. The
+  plaintext lives only in that pending job, never in an MFA challenge.
+- Passwords are hashed exactly as received (UTF-8): no trimming, normalization
+  or truncation, and at most 1,024 characters (`maxPasswordLength`), checked
+  before queueing.
+- The default-password warning (`boot/envPassword.ts`) verifies each eligible
+  account in turn after the server is listening; salted hashes cannot be
+  matched in SQL.
+
+`ServerOptions.tokenSecret` is now **only** the salt for legacy and wrapped
+hashes (`picrConfig.legacyPasswordSalt`) and signs nothing. Keep it, the
+wrapped verifier and raw-legacy wrapping until a separately designed migration
+or an explicit account-reset policy makes removal safe: accounts that never sign
+in keep wrapped hashes indefinitely, and a major version alone does not convert
+them. Installs before 0.7.11 never stored it, so boot adopts the `TOKEN_SECRET`
+env value as that salt when legacy hashes exist and none is stored. Otherwise
+`TOKEN_SECRET` is ignored with a warning on every start.
+
+Decision (December 2026): the migration must not force administrators to reset
+their passwords. Signing every administrator out once is acceptable.
+
+The access-token signing key (`auth/accessTokenKey.ts`) is random per process
+and never persisted, so a database dump cannot mint sessions. A restart makes
+every access token invalid and clients refresh. This, like the in-memory
+limiters, assumes PICR runs as a single process.
+
+`boot/migratePasswordStorage.ts` runs inside `dbMigrate`, before the server
+listens: it raises `minimumPicrVersion` to `PASSWORD_FORMAT_VERSION` (1.8.0),
+then wraps raw legacy hashes, hashing outside any transaction and committing all
+rows in one transaction with a compare-and-set per row. The floor is raised only
+when the running version is at least that constant. Development, CI and
+`commit-*` builds report the previous release until `npm run release` bumps
+`package.json`, and a floor above the running version would stop them booting.
+They skip it, which leaves a downgrade hazard on testing builds only.
 
 ### JWT Flow
 

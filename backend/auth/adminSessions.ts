@@ -17,7 +17,7 @@ import {
   dbUser,
   dbNativeAuthorization,
 } from '../db/models/index.js';
-import { picrConfig } from '../config/picrConfig.js';
+import { accessTokenKey } from './accessTokenKey.js';
 import { hashAuthToken, randomAuthToken } from './mfaCrypto.js';
 import { logger } from '../logger.js';
 
@@ -101,7 +101,6 @@ export async function createAdminSession(
 }
 
 function signSession(session: typeof dbAuthSession.$inferSelect): string {
-  if (!picrConfig.tokenSecret) throw new Error('Token secret not initialized');
   return jwt.sign(
     {
       kind: 'admin_access',
@@ -109,7 +108,7 @@ function signSession(session: typeof dbAuthSession.$inferSelect): string {
       userId: session.userId,
       authVersion: session.authVersion,
     },
-    picrConfig.tokenSecret,
+    accessTokenKey,
     {
       algorithm: 'HS256',
       expiresIn: accessLifetimeSeconds,
@@ -122,11 +121,11 @@ export async function getAdminSession(
 ): Promise<
   { user: UserFields; session: typeof dbAuthSession.$inferSelect } | undefined
 > {
-  if (!auth?.startsWith('Bearer ') || !picrConfig.tokenSecret) return undefined;
+  if (!auth?.startsWith('Bearer ')) return undefined;
   let claims: z.infer<typeof accessClaims>;
   try {
     claims = accessClaims.parse(
-      jwt.verify(auth.slice(7), picrConfig.tokenSecret, {
+      jwt.verify(auth.slice(7), accessTokenKey, {
         algorithms: ['HS256'],
       }),
     );

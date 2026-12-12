@@ -1,6 +1,7 @@
 import { contextPermissions } from '../../auth/contextPermissions.js';
 import { GraphQLError } from 'graphql/error/index.js';
-import { hashPassword } from '../../helpers/hashPassword.js';
+import { hashPassword, maxPasswordLength } from '../../auth/passwordHash.js';
+import { PasswordBusyError } from '../../auth/passwordLimiter.js';
 
 import {
   GraphQLBoolean,
@@ -41,6 +42,11 @@ const resolver: PicrResolver<object, MutationEditAdminUserArgs> = async (
   if (pass && pass.length < 8) {
     throw new GraphQLError('Password must be at least 8 characters long');
   }
+  if (pass && pass.length > maxPasswordLength) {
+    throw new GraphQLError(
+      `Password must be at most ${maxPasswordLength} characters long`,
+    );
+  }
 
   if (username) {
     const existingUsername = await db.query.dbUser.findFirst({
@@ -78,34 +84,42 @@ const resolver: PicrResolver<object, MutationEditAdminUserArgs> = async (
     }
   }
 
+  // Hash before writing, outside any transaction: Argon2id is slow by design.
+  const hashedPassword = pass ? await hashForMutation(pass) : undefined;
+
   if (adminUser) {
     const invalidateSessions =
-      !!pass ||
+      !!hashedPassword ||
       (params.enabled != null && params.enabled !== adminUser.enabled);
-    adminUser.folderId = params.folderId;
-    adminUser.name = params.name;
-    adminUser.username = params.username ?? null;
-    adminUser.enabled = params.enabled ?? adminUser.enabled;
-    adminUser.ntfy = params.ntfy ?? null;
-    adminUser.ntfyEmail = params.ntfyEmail ?? adminUser.ntfyEmail;
-    adminUser.commentPermissions =
-      params.commentPermissions ?? adminUser.commentPermissions;
-    adminUser.updatedAt = new Date();
-    if (pass) adminUser.hashedPassword = hashPassword(pass);
-    await db
-      .update(dbUser)
-      .set({
-        ...adminUser,
-        authVersion: invalidateSessions
-          ? sql`${dbUser.authVersion} + 1`
-          : sql`${dbUser.authVersion}`,
-      })
-      .where(eq(dbUser.id, adminUser.id));
-    return { ...adminUser, folder: dbFolderForId(adminUser.folderId) };
+    // Name every column written. Never write back a previously read row: a
+    // stale hashedPassword would undo a concurrent password change or rehash.
+    const updated = (
+      await db
+        .update(dbUser)
+        .set({
+          folderId: params.folderId,
+          name: params.name,
+          username: params.username ?? null,
+          ntfy: params.ntfy ?? null,
+          ...(params.enabled != null ? { enabled: params.enabled } : {}),
+          ...(params.ntfyEmail != null ? { ntfyEmail: params.ntfyEmail } : {}),
+          ...(params.commentPermissions != null
+            ? { commentPermissions: params.commentPermissions }
+            : {}),
+          ...(hashedPassword ? { hashedPassword } : {}),
+          ...(invalidateSessions
+            ? { authVersion: sql`${dbUser.authVersion} + 1` }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(dbUser.id, adminUser.id))
+        .returning()
+    ).at(0);
+    if (!updated) throw new GraphQLError('No user found for ID: ' + params.id);
+    return { ...updated, folder: dbFolderForId(updated.folderId) };
   }
 
-  const createPassword = params.password;
-  if (!createPassword) {
+  if (!hashedPassword) {
     throw new GraphQLError(
       'Cannot create new user without username and password',
     );
@@ -116,7 +130,7 @@ const resolver: PicrResolver<object, MutationEditAdminUserArgs> = async (
       folderId: params.folderId,
       name: params.name,
       username: params.username ?? null,
-      hashedPassword: hashPassword(createPassword),
+      hashedPassword,
       enabled: params.enabled ?? true,
       ntfy: params.ntfy ?? null,
       ntfyEmail: params.ntfyEmail ?? false,
@@ -129,6 +143,19 @@ const resolver: PicrResolver<object, MutationEditAdminUserArgs> = async (
 
   const created = newAdminUser[0];
   return { ...created, folder: dbFolderForId(created.folderId) };
+};
+
+const hashForMutation = async (password: string): Promise<string> => {
+  try {
+    return await hashPassword(password);
+  } catch (error) {
+    if (error instanceof PasswordBusyError)
+      throw new GraphQLError(
+        'PICR is busy. Wait a few seconds and save again.',
+        { extensions: { code: 'PASSWORD_HASH_BUSY' } },
+      );
+    throw error;
+  }
 };
 
 export const editAdminUser = {

@@ -108,13 +108,15 @@ const loadDbMigrate = async ({
     getServerOptions: vi.fn(async () => ({
       lastBootedVersion,
       thumbnailJpegQuality,
-      tokenSecret: 'token',
     })),
     setServerOptions,
   }));
   vi.doMock('../../backend/logger.js', () => ({ log: vi.fn() }));
   vi.doMock('../../backend/boot/dbVersionGuard.js', () => ({
     assertDatabaseVersionCompatible: vi.fn(),
+  }));
+  vi.doMock('../../backend/boot/migratePasswordStorage.js', () => ({
+    migratePasswordStorage: vi.fn(),
   }));
   vi.doMock('../../backend/boot/migrateThumbnailHashes.js', () => ({
     runThumbnailHashMigrationIfNeeded: vi.fn(),

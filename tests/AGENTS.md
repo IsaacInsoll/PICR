@@ -61,6 +61,13 @@ For pure unit tests that mock their dependencies, use the Docker-free lane inste
 - Do NOT put anything needing the DB, real GraphQL, or media fixtures behind this
   lane; those belong in the numbered integration tests.
 
+### Mocking backend dependencies in unit tests
+
+The repository root has no `drizzle-orm` (or other backend-only packages).
+`vi.mock('drizzle-orm', …)` from a test resolves against the root and silently
+mocks nothing the backend imports. Mock the backend's copy by path instead:
+`vi.mock('../../backend/node_modules/drizzle-orm/index.js', …)`.
+
 ## GraphQL Reuse Rules
 
 Administrator test authentication uses the shared HTTP helpers in
@@ -207,6 +214,13 @@ tiles are not covered either — no fixture produces one.
 - This means local `npm run test:e2e` can miss recent `frontend/src` changes if `dist` is stale.
 - For meaningful frontend runtime validation, run a fresh local build first.
 - Preferred command: `npm run test:e2e:fresh`.
+
+## Restarting the Backend in API Tests
+
+Admin access tokens are signed with a per-process key, so `docker restart
+test-picr` invalidates every access token a test holds. Sign in again after a
+restart (see `16-jxl-processing.test.ts` and `17-password-storage.test.ts`).
+Files run sequentially, so a restart only affects the file that performs it.
 
 ## Local Build Requirement For API Tests
 

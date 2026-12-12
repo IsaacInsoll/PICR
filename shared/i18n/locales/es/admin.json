@@ -833,6 +833,7 @@
       "invalid_code": "El código es incorrecto o ya se ha usado. Prueba con uno nuevo.",
       "challenge_expired": "Este intento ha caducado. Vuelve a empezar.",
       "rate_limited": "Demasiados intentos fallidos. Espera antes de volver a intentarlo.",
+      "busy": "PICR está ocupado. Espera unos segundos y vuelve a intentarlo.",
       "mfa_unavailable": "La autenticación de dos factores no está disponible. Pide al operador que compruebe la clave de cifrado.",
       "enrollment_required": "Este servidor exige 2FA; no se puede desactivar.",
       "session_expired": "Tu sesión ha caducado. Vuelve a iniciar sesión.",

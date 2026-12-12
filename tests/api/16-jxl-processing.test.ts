@@ -19,9 +19,10 @@ import { testUrl, videoFolderId } from './testVariables';
 test.skipIf(!!process.env.ACT)(
   'JXL ingestion preserves orientation and metadata, serves JPEG previews, and keeps originals intact',
   async () => {
-    const client = await createTestGraphqlClient(
-      await getUserHeader(defaultCredentials),
-    );
+    // Mutable: a restart below invalidates access tokens (the signing key is
+    // per process), so the test signs in again afterwards.
+    const adminHeaders = await getUserHeader(defaultCredentials);
+    const client = await createTestGraphqlClient(adminHeaders);
     const server = await client.query(serverInfoQuery, {}).toPromise();
     expect(server.error).toBeUndefined();
     expect(server.data?.serverInfo?.mediaCaps.jxl).toBe(true);
@@ -240,6 +241,10 @@ test.skipIf(!!process.env.ACT)(
         await expect
           .poll(
             async () => {
+              Object.assign(
+                adminHeaders,
+                await getUserHeader(defaultCredentials),
+              );
               const result = await client
                 .query(serverInfoQuery, {})
                 .toPromise();

@@ -26,6 +26,7 @@ export const adminAuthErrorCodes = [
   'invalid_code',
   'challenge_expired',
   'rate_limited',
+  'busy',
   'mfa_unavailable',
   'enrollment_required',
   'invalid_request',

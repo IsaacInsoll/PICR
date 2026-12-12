@@ -83,7 +83,7 @@ export const configFromEnv = () => {
     pollingSeconds,
     scheduledScanHours: d.SCHEDULED_SCAN_HOURS ?? 0,
     thumbnailWorkerCount: d.THUMBNAIL_WORKERS ?? defaultThumbnailWorkerCount(),
-    tokenSecret: d.TOKEN_SECRET,
+    tokenSecretEnv: d.TOKEN_SECRET,
     pingToken: d.PICR_PING_TOKEN,
     adminUsername: d.ADMIN_USERNAME,
     adminPassword: d.ADMIN_PASSWORD,

@@ -7,7 +7,8 @@ import { baseColumns } from '../column.helpers.js';
  *
  * - `lastBootedVersion`: tracks version for upgrade migrations
  * - `minimumPicrVersion`: oldest PICR version allowed to boot this DB
- * - `tokenSecret`: JWT signing secret (auto-generated on first boot)
+ * - `tokenSecret`: salt for pre-1.8 admin password hashes only; signs nothing
+ *   (see boot/migratePasswordStorage.ts). New installs never set it.
  * - media thumbnail settings: server-wide defaults for generated previews
  *
  * Access via `getServerOptions()` and `setServerOptions()` in picrDb.ts.

@@ -94,6 +94,8 @@ export function nativeAuthErrorMessage(error: unknown): string {
       return 'The sign-in response could not be verified. Please try again.';
     case 'rate_limited':
       return 'Too many sign-in attempts. Please wait a few minutes and try again.';
+    case 'busy':
+      return 'Your server is busy. Wait a few seconds and try again.';
     case 'refresh_in_progress':
     case 'invalid_credentials':
     case 'invalid_code':

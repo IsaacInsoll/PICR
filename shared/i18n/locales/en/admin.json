@@ -833,6 +833,7 @@
       "invalid_code": "That code is incorrect or has already been used. Try a fresh code.",
       "challenge_expired": "This setup or sign-in attempt has expired. Start again.",
       "rate_limited": "Too many unsuccessful attempts. Wait before trying again.",
+      "busy": "PICR is busy. Wait a few seconds and try again.",
       "mfa_unavailable": "Two-factor authentication is unavailable. Ask the server operator to check the encryption key.",
       "enrollment_required": "This server requires two-factor authentication; it cannot be disabled.",
       "session_expired": "Your session has expired. Sign in again.",

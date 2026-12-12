@@ -329,13 +329,24 @@ test('alternate same-origin addresses and proxy-derived HTTPS can sign in', asyn
   expect(forwardedHttps.headers.get('set-cookie')).toContain('; Secure');
 });
 
-test('concurrent logins do not exhaust the connection pool while holding user locks', async () => {
+test('concurrent logins are bounded: each succeeds or gets a retryable busy reply', async () => {
   const responses = await Promise.all(
     Array.from({ length: 20 }, () => post('login', defaultCredentials)),
   );
-  expect(responses.map((response) => response.status)).toEqual(
-    Array(20).fill(200),
+  const statuses = responses.map((response) => response.status);
+  expect(statuses.every((status) => status === 200 || status === 503)).toBe(
+    true,
   );
+  // One running plus eight queued are always accepted before any is refused.
+  expect(statuses.filter((status) => status === 200).length).toBeGreaterThan(8);
+  for (const response of responses.filter(({ status }) => status === 503)) {
+    expect(await response.json()).toEqual({ error: 'busy' });
+    expect(response.headers.get('retry-after')).toBe('3');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  }
+  // Busy replies are not failed attempts, and no connection or lock is held
+  // while hashing, so the next login succeeds immediately.
+  expect((await post('login', defaultCredentials)).status).toBe(200);
 });
 
 test('HTTP login uses the proxy-aware rate-limit identity', async () => {

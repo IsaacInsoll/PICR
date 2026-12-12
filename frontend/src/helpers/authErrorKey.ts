@@ -11,6 +11,8 @@ export const authErrorKey = (error: unknown) => {
       return 'security.error.challenge_expired';
     case 'rate_limited':
       return 'security.error.rate_limited';
+    case 'busy':
+      return 'security.error.busy';
     case 'mfa_unavailable':
       return 'security.error.mfa_unavailable';
     case 'enrollment_required':

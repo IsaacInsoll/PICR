@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { accessTokenKey } from '../../backend/auth/accessTokenKey';
 import { getAdminSession } from '../../backend/auth/adminSessions';
 
 const database = vi.hoisted(() => ({
@@ -12,9 +13,6 @@ const database = vi.hoisted(() => ({
 vi.mock('../../backend/db/picrDb.js', () => ({
   db: database,
   getServerOptions: async () => ({ requireAdminMfa: false }),
-}));
-vi.mock('../../backend/config/picrConfig.js', () => ({
-  picrConfig: { tokenSecret: 'access-token-test-secret' },
 }));
 vi.mock('../../backend/logger.js', () => ({
   logger: { warn: vi.fn() },
@@ -44,7 +42,7 @@ function signedToken(lifetime?: number) {
       ...(lifetime === undefined ? {} : { exp: issued + lifetime }),
     }),
   ).toString('base64url');
-  const signature = createHmac('sha256', 'access-token-test-secret')
+  const signature = createHmac('sha256', accessTokenKey)
     .update(`${header}.${payload}`)
     .digest('base64url');
   return `Bearer ${header}.${payload}.${signature}`;

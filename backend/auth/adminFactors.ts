@@ -1,7 +1,7 @@
 import { generateSecret, generateURI, verify } from 'otplib';
 import QRCode from 'qrcode';
 import { and, eq, gt, lt, sql } from 'drizzle-orm';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { db, getServerOptions, type UserFields } from '../db/picrDb.js';
 import {
   dbAdminSecurity,
@@ -25,7 +25,8 @@ import {
   validAdmin,
   type AuthTransaction,
 } from './adminSessions.js';
-import { hashPassword } from '../helpers/hashPassword.js';
+import { verifyPassword } from './passwordHash.js';
+import { scheduleRehash } from './passwordRehash.js';
 import {
   isLoginBlocked,
   recordFailedLoginAttempt,
@@ -37,18 +38,25 @@ export const requireMfaKey = () => {
   if (!picrConfig.mfaEncryptionKey)
     throw new AdminAuthError('mfa_unavailable', 503);
 };
-export function passwordMatches(user: UserFields, password: string): boolean {
-  const supplied = Buffer.from(hashPassword(password));
-  const expected = Buffer.from(user.hashedPassword ?? '');
-  return (
-    supplied.length === expected.length && timingSafeEqual(supplied, expected)
-  );
-}
+type CredentialSnapshot = Pick<UserFields, 'hashedPassword' | 'authVersion'>;
+
+/**
+ * Password checks run against a snapshot, outside any transaction or account
+ * lock, because Argon2id is deliberately slow. Callers recheck the locked row
+ * with this before acting; enabled/deleted are already enforced by lockAdmin.
+ */
+export const credentialsUnchanged = (
+  user: UserFields,
+  snapshot: CredentialSnapshot,
+): boolean =>
+  user.hashedPassword === snapshot.hashedPassword &&
+  user.authVersion === snapshot.authVersion;
 
 export async function passwordLogin(
   username: string,
   password: string,
   ipAddress?: string,
+  signal?: AbortSignal,
 ) {
   const identity = { username, ipAddress };
   if (isLoginBlocked(identity)) throw new AdminAuthError('rate_limited', 429);
@@ -59,13 +67,20 @@ export async function passwordLogin(
       eq(dbUser.deleted, false),
     ),
   });
-  if (!validAdmin(found) || !passwordMatches(found, password)) {
+  const candidate = validAdmin(found) ? found : undefined;
+  // Unknown and ineligible accounts still pay the full verification cost.
+  const check = await verifyPassword(
+    candidate?.hashedPassword,
+    password,
+    signal,
+  );
+  if (!candidate || !check.valid) {
     recordFailedLoginAttempt(identity);
     throw new AdminAuthError('invalid_credentials');
   }
-  return db.transaction(async (tx) => {
-    const user = await lockAdmin(tx, found.id);
-    if (!passwordMatches(user, password))
+  const result = await db.transaction(async (tx) => {
+    const user = await lockAdmin(tx, candidate.id);
+    if (!credentialsUnchanged(user, candidate))
       throw new AdminAuthError('invalid_credentials');
     const security = (
       await tx
@@ -93,6 +108,12 @@ export async function passwordLogin(
       ...(await createAdminSession(tx, user, false)),
     };
   });
+  // Also when MFA or enrollment is still required: completeSecondFactor()
+  // never sees the password, so this is the only chance to upgrade storage.
+  // It grants no session.
+  if (check.needsRehash)
+    scheduleRehash(candidate.id, candidate.hashedPassword, password);
+  return result;
 }
 
 export async function verifyFactor(
@@ -202,11 +223,20 @@ export async function completeSecondFactor(
   }
 }
 
-export async function setupAuthenticator(userId: number) {
+/**
+ * `verifiedSnapshot` is the user row a password was verified against, when the
+ * caller checked one; the locked row must still match it.
+ */
+export async function setupAuthenticator(
+  userId: number,
+  verifiedSnapshot?: CredentialSnapshot,
+) {
   requireMfaKey();
   const secret = generateSecret();
   const user = await db.transaction(async (tx) => {
     const user = await lockAdmin(tx, userId);
+    if (verifiedSnapshot && !credentialsUnchanged(user, verifiedSnapshot))
+      throw new AdminAuthError('invalid_credentials');
     const existing = (
       await tx
         .select()
@@ -341,10 +371,17 @@ export async function changeMfa(
   code: string,
   action: 'disable' | 'recovery' | 'policy',
   required?: boolean,
+  signal?: AbortSignal,
 ) {
-  return db.transaction(async (tx) => {
+  const snapshot = await db.query.dbUser.findFirst({
+    where: eq(dbUser.id, userId),
+  });
+  if (!validAdmin(snapshot)) throw new AdminAuthError('session_expired');
+  const check = await verifyPassword(snapshot.hashedPassword, password, signal);
+  if (!check.valid) throw new AdminAuthError('invalid_credentials');
+  const result = await db.transaction(async (tx) => {
     const user = await lockAdmin(tx, userId);
-    if (!passwordMatches(user, password))
+    if (!credentialsUnchanged(user, snapshot))
       throw new AdminAuthError('invalid_credentials');
     await verifyFactor(tx, userId, code);
     if (action === 'policy') {
@@ -384,4 +421,7 @@ export async function changeMfa(
       recoveryCodes: codes,
     };
   });
+  if (check.needsRehash)
+    scheduleRehash(userId, snapshot.hashedPassword, password);
+  return result;
 }

@@ -102,6 +102,7 @@ export const envSchema = z.object({
     z
       .string()
       .min(8, 'ADMIN_PASSWORD must be at least 8 characters')
+      .max(1024, 'ADMIN_PASSWORD must be at most 1024 characters')
       .optional(),
   ),
 
@@ -120,7 +121,9 @@ export const envSchema = z.object({
 
   MFA_ENCRYPTION_KEY: optionalNonEmptyString,
   MFA_ENCRYPTION_KEY_FILE: optionalNonEmptyString,
-  TOKEN_SECRET: z.string().min(64).optional(),
+  // Ignored since 1.8: the access-token key is generated per process. Accepted
+  // without validation so existing deployments keep booting; see dbMigrate.ts.
+  TOKEN_SECRET: optionalNonEmptyString,
   PICR_PING_TOKEN: z.preprocess(
     (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
     z
