@@ -1023,6 +1023,17 @@ quality, but keeping the TTL finite avoids sticky client failures if server-side
 generation policy changes. Raw originals remain content-addressed by `fileHash`
 and can keep long immutable caching.
 
+Treat library files as untrusted content even though they are served from
+PICR's origin. `securityHeaders` sets `nosniff`, `X-Frame-Options: DENY`, and
+`frame-ancestors 'none'` on every response, and `sendCachedFile` replaces the CSP
+on every `/image` response with `sandbox; frame-ancestors 'none'`. Without the
+sandbox, an `.svg` or `.html` original opened as a top-level page would run
+script as PICR and could call `/api/auth/refresh` with the admin cookie. Raw
+`File` rows are also sent with `Content-Disposition: attachment`; displayable
+originals (images including SVG, and video) stay inline because the lightbox and
+players embed them, and embedding ignores the response CSP. Do not route media
+around `sendCachedFile` without keeping these headers.
+
 ### ZIP Generation
 
 1. GraphQL mutation triggers `addToZipQueue`

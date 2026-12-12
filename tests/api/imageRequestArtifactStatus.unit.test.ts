@@ -23,6 +23,10 @@ const mockResponse = () => {
       return res;
     }),
     removeHeader: vi.fn((name: string) => headers.delete(name)),
+    attachment: vi.fn((filename: string) => {
+      headers.set('Content-Disposition', `attachment; filename="${filename}"`);
+      return res;
+    }),
     sendFile: vi.fn(),
   };
   return { headers, res: res as unknown as Response & typeof res };
@@ -99,6 +103,8 @@ test('generic RAW originals download even when previews are unavailable', async 
     expect.any(Function),
   );
   expect(res.sendStatus).not.toHaveBeenCalled();
+  // Generic files are never rendered inline from PICR's origin.
+  expect(res.attachment).toHaveBeenCalledWith('photo.cr3');
 
   const { res: preview } = mockResponse();
   await imageRequest(
@@ -109,6 +115,40 @@ test('generic RAW originals download even when previews are unavailable', async 
   );
   expect(preview.sendStatus).toHaveBeenCalledWith(404);
   expect(preview.sendFile).not.toHaveBeenCalled();
+});
+
+test('every media response is sandboxed so originals cannot run script', async () => {
+  const { sendCachedFile } = await loadImageRequest();
+  const { headers, res } = mockResponse();
+
+  sendCachedFile(res, '/media/Logos/client.svg', 'raw');
+
+  expect(headers.get('Content-Security-Policy')).toBe(
+    "sandbox; frame-ancestors 'none'",
+  );
+  // Displayable originals (images, SVG, video) stay inline for the lightbox.
+  expect(res.attachment).not.toHaveBeenCalled();
+});
+
+test('a failed download drops its attachment header before answering', async () => {
+  const { sendCachedFile } = await loadImageRequest();
+  const { headers, res } = mockResponse();
+
+  sendCachedFile(res, '/media/Docs/missing.html', 'raw', {
+    downloadName: 'missing.html',
+  });
+  expect(headers.get('Content-Disposition')).toBe(
+    'attachment; filename="missing.html"',
+  );
+
+  const [, callback] = res.sendFile.mock.calls[0] as [
+    string,
+    (error?: Error) => void,
+  ];
+  callback(new Error('ENOENT'));
+
+  expect(headers.has('Content-Disposition')).toBe(false);
+  expect(res.sendStatus).toHaveBeenCalledWith(404);
 });
 
 test('a failed send drops the success cache header before answering', async () => {

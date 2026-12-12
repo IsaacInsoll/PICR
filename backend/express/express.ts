@@ -10,10 +10,12 @@ import { resolvePublicDir } from './resolvePublicDir.js';
 import { drainOnViewScanRequests } from '../filesystem/onViewScan.js';
 import { createReadyz, healthz } from './health.js';
 import { registerMediaChangedRoute } from './mediaChanged.js';
+import { securityHeaders } from './securityHeaders.js';
 
 export const expressServer = () => {
   const exp = express();
   exp.set('trust proxy', 1);
+  exp.use(securityHeaders);
   exp.use(compression());
   const router = express.Router();
   const readyz = createReadyz();

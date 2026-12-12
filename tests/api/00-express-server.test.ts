@@ -11,6 +11,11 @@ test('Express Server Online', async () => {
   const text = await response.text();
   expect(text).toContain('<title>PICR</title>');
   expect(text).toContain('<div id="root"></div>');
+  expect(response.headers.get('x-frame-options')).toBe('DENY');
+  expect(response.headers.get('content-security-policy')).toBe(
+    "frame-ancestors 'none'",
+  );
+  expect(response.headers.get('x-content-type-options')).toBe('nosniff');
 });
 
 test('Compresses frontend JavaScript when the client accepts gzip', async () => {
@@ -65,6 +70,9 @@ test('Request Image from Express Server', async () => {
     const fullUrl = `${testUrl}image/${id}/${size}/${fileHash}/${name}`;
     const response = await fetch(fullUrl);
     expect(response.status).toBe(200);
+    expect(response.headers.get('content-security-policy')).toBe(
+      "sandbox; frame-ancestors 'none'",
+    );
     const responseSize =
       parseInt(response.headers.get('content-length') ?? '0') ?? 0;
     //Ensure The Maximus gets bigger each time

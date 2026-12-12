@@ -29,6 +29,7 @@ import {
   type ThumbnailVariantWidth,
 } from '@shared/thumbnailVariants.js';
 import { getServerMediaSettings } from '../media/serverMediaSettings.js';
+import { setMediaSecurityHeaders } from './securityHeaders.js';
 
 type ResolvedImageRouteSize =
   | { kind: 'raw'; size: 'raw' }
@@ -159,7 +160,12 @@ export const imageRequest = async (
     return;
   }
 
-  sendCachedFile(res, fullPathFor(file, routeSize.size), 'raw');
+  // Generic files (documents, RAW without a preview, anything unrecognised) are
+  // only ever downloaded by PICR's clients, so never let a browser render one
+  // inline: an .html or .xhtml original would otherwise open as a page.
+  sendCachedFile(res, fullPathFor(file, routeSize.size), 'raw', {
+    downloadName: file.type === 'File' ? file.name : undefined,
+  });
 };
 
 type ArtifactStatus = 'ok' | 'failed' | 'missing';
@@ -295,11 +301,14 @@ export const sendCachedFile = (
   res: Response,
   path: string,
   kind: ResolvedImageRouteSize['kind'],
+  options: { downloadName?: string } = {},
 ): void => {
+  setMediaSecurityHeaders(res);
   // Set cache headers only on successful file responses. Error branches must not
   // become sticky in browser/proxy caches, especially for token thumbnails where
   // the success path intentionally has a longer TTL.
   res.set('Cache-Control', cacheControlFor(kind));
+  if (options.downloadName) res.attachment(options.downloadName);
   // Express types the callback as always receiving an Error, but it is invoked
   // with nothing on success, so the parameter is widened to match runtime.
   res.sendFile(path, (error?: Error) => {
@@ -308,6 +317,8 @@ export const sendCachedFile = (
     // still attached — caching a failure for as long as a day.
     if (!error || res.headersSent) return;
     res.removeHeader('Cache-Control');
+    // Otherwise the browser would save the 404 body under the file's name.
+    res.removeHeader('Content-Disposition');
     res.sendStatus(404);
   });
 };
