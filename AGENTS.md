@@ -548,7 +548,11 @@ single-architecture images, scans each local image, pushes those same images
 under unique build tags, and assembles release tags from their registry digests.
 Do not replace this with a second build after scanning: that would publish
 different, unscanned bytes. Publication blocks on fixable HIGH/CRITICAL OS or
-library findings. The weekly `image-security.yml` workflow scans both published
+library findings. The action's optional `verify-command` also runs inside each
+local image before any push; the main image uses it to run
+`server/backend/scripts/verifyPasswordHashing.js` (an RFC 9106 Argon2id vector
+plus PICR's own hash and verify path), because a broken Argon2id on either
+architecture would lock every administrator out after upgrading. The weekly `image-security.yml` workflow scans both published
 `latest` images on both architectures and also reports unfixed HIGH/CRITICAL
 findings. Scan reports are workflow artifacts, not committed files.
 Keep the production npm audit steps in `build.yml` as well: the compiled browser

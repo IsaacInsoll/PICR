@@ -123,7 +123,7 @@ docker compose logs picr
 
 Sign in and change the administrator username and password under **Settings → Admin Users**.
 
-PICR generates its own signing secret on first boot and stores it in PostgreSQL. A manual `TOKEN_SECRET` is not required for a new installation.
+PICR generates the key that signs administrator sessions each time it starts. No `TOKEN_SECRET` setting is needed.
 
 ## 4. Check the library
 
@@ -210,7 +210,6 @@ PostgreSQL major-version upgrades are separate. Do not change `postgres:17` to a
 - `CAN_WRITE=true`, together with a read-write media mount, enables administrator rename and move operations. Read [Enable rename and move access](/PICR/operations/write-access/) before using it.
 - `DISABLE_ACCESS_LOGS=true` stops recording new view/download access logs and suppresses link-open notifications. Existing logs are not deleted.
 - `PICR_PING_TOKEN` enables [PICR Ping](/PICR/operations/picr-ping/) and must contain at least 64 characters.
-- `TOKEN_SECRET` is optional. New installations generate and store a secret automatically; the environment setting is retained for explicit and older deployments.
 
 The repository [.env.example](https://github.com/IsaacInsoll/PICR/blob/master/.env.example) lists all supported settings.
 The [configuration reference](/PICR/operations/configuration/) groups those settings by customer task.

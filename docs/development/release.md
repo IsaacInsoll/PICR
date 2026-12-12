@@ -61,6 +61,25 @@ PICR uses major versions as the intentional boundary for breaking changes.
 - PostgreSQL major-version upgrades are separate from PICR app upgrades and need
   their own documented database migration path.
 
+The floor is a release version, so it is raised only by builds whose
+`package.json` version is at least the floor
+(`PASSWORD_FORMAT_VERSION` in `backend/boot/migratePasswordStorage.ts`).
+Development servers, CI images and `commit-*` images report the previous
+release until `npm run release` bumps the version, so they skip the floor and
+log why. Consequence for testing builds only: a database used by a `commit-*`
+image after the 1.8 password change holds Argon2id hashes but no floor, and
+downgrading it to a release before 1.8 locks every administrator out. Restore
+a backup instead of downgrading a testing database.
+
+#### 1.8 release check
+
+Before publishing 1.8, upgrade a copy of a 1.7.x database with a build that
+reports `1.8.0` (for example the release commit built locally), then start the
+published `isaacinsoll/picr:1.7.3` image against it. It must refuse to start
+with "This PICR database requires PICR 1.8.0 or newer". The publish workflow
+separately runs `server/backend/scripts/verifyPasswordHashing.js` inside each
+architecture's image and stops before publishing if Argon2id does not work.
+
 For schema migrations, design for skipped releases. A user may jump from an old
 minor release straight to the newest release in the next major. If a migration
 removes a column/table that older releases used, copy any required data before

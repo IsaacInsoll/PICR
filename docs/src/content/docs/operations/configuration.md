@@ -87,14 +87,11 @@ Existing rows are retained. Feedback notifications for comments, ratings, and fl
 
 The defaults are appropriate for most installations. If a trusted reverse proxy is involved, ensure it forwards client addressing correctly before interpreting rate-limit or access-log IP values.
 
-## Token secrets
+## Ping token and signing key
 
-| Variable          | Default                            | Purpose                                                     |
-| ----------------- | ---------------------------------- | ----------------------------------------------------------- |
-| `TOKEN_SECRET`    | Generated and stored in PostgreSQL | Optional explicit JWT signing secret; minimum 64 characters |
-| `PICR_PING_TOKEN` | unset                              | Shared Ping infrastructure secret; minimum 64 characters    |
-
-New installations do not need `TOKEN_SECRET` in Compose. PICR creates one on first boot and retains it in the database.
+| Variable          | Default | Purpose                                                  |
+| ----------------- | ------- | -------------------------------------------------------- |
+| `PICR_PING_TOKEN` | unset   | Shared Ping infrastructure secret; minimum 64 characters |
 
 Generate a Ping token with:
 
@@ -102,9 +99,15 @@ Generate a Ping token with:
 openssl rand -hex 32
 ```
 
-:::danger[Keep signing and Ping secrets private]
-Do not put either secret in a URL or public repository.
+:::danger[Keep the Ping token private]
+Do not put it in a URL or public repository.
 :::
+
+PICR generates the key that signs administrator sessions each time it starts and never stores it. `TOKEN_SECRET` is no longer used: remove it from your Compose file. PICR logs a warning on every start while it is set.
+
+Restarting PICR ends every administrator's short-lived access token. The web interface and the mobile app renew it automatically, so administrators stay signed in.
+
+Run a single PICR container for each database. PICR keeps its signing key and some protective limits in memory, so several PICR processes sharing one database are not supported.
 
 ## Logging and diagnostics
 

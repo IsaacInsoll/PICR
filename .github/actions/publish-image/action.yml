@@ -23,6 +23,11 @@ inputs:
   password:
     description: Docker Hub token
     required: true
+  verify-command:
+    description: >-
+      Command run inside each built image before anything is pushed; a non-zero
+      exit stops publication. Empty skips the check.
+    default: ''
 
 runs:
   using: composite
@@ -43,6 +48,16 @@ runs:
         build-args: ${{ inputs.build-args }}
         labels: ${{ inputs.labels }}
         tags: ${{ inputs.repository }}:build-${{ github.run_id }}-${{ github.run_attempt }}-amd64
+    - name: Verify amd64 image
+      if: inputs.verify-command != ''
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.repository }}:build-${{ github.run_id }}-${{ github.run_attempt }}-amd64
+        VERIFY_COMMAND: ${{ inputs.verify-command }}
+      run: |
+        set -euo pipefail
+        read -ra command <<< "$VERIFY_COMMAND"
+        docker run --rm --platform linux/amd64 "$IMAGE" "${command[@]}"
     - name: Scan amd64 image
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
@@ -70,6 +85,17 @@ runs:
         build-args: ${{ inputs.build-args }}
         labels: ${{ inputs.labels }}
         tags: ${{ inputs.repository }}:build-${{ github.run_id }}-${{ github.run_attempt }}-arm64
+    - name: Verify arm64 image
+      if: inputs.verify-command != ''
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.repository }}:build-${{ github.run_id }}-${{ github.run_attempt }}-arm64
+        VERIFY_COMMAND: ${{ inputs.verify-command }}
+      run: |
+        set -euo pipefail
+        read -ra command <<< "$VERIFY_COMMAND"
+        # Runs under QEMU on the amd64 runner: slower, but proves the arm64 build.
+        docker run --rm --platform linux/arm64 "$IMAGE" "${command[@]}"
     - name: Scan arm64 image
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:

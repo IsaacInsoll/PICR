@@ -67,6 +67,9 @@ jobs:
             org.opencontainers.image.version=${{ inputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
           tags: ${{ inputs.image_tags }}
+          # A broken Argon2id in either architecture would lock every
+          # administrator out after upgrading; stop before publishing.
+          verify-command: node server/backend/scripts/verifyPasswordHashing.js
       - name: Show testing instructions
         if: inputs.build_channel == 'development'
         env:
