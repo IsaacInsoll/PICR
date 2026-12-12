@@ -574,6 +574,19 @@ with 15-minute access tokens and rotating refresh tokens. JWT verification also
 rejects previously issued long-lived compatibility tokens, so upgrading the
 server requires upgrading older mobile apps.
 
+For admin proxy isolation (#150), inventory the HTTP surface before changing
+the login page: `/admin` is a UI namespace, `/api/auth/*` handles credentials
+and sessions, `/app-sign-in` handles browser-to-app authorization, and
+`/graphql` accepts both administrator JWTs and public-link credentials. Media
+and ZIP routes use the separately documented hash-URL access model. Protecting
+only `/admin` at a reverse proxy does not isolate all administrator API access.
+Changes to API paths must account for existing web/native callers and the
+refresh cookie's scoped path. The frontend's `/` → `/admin` redirect and its
+unauthenticated catch-all login route are client-side React Router behaviour, so
+a reverse proxy never sees a request for `/admin` when a visitor loads `/` and
+the SPA navigates there; any redirect meant to trigger a proxy rule must be an
+HTTP redirect issued by the server.
+
 Native browser authorization uses `/app-sign-in` plus `/api/auth/native/*`.
 Codes are hashed, expire after 60 seconds, bind S256 PKCE and an exact callback,
 and are consumed transactionally under the source account lock. Exchange must

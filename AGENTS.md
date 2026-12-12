@@ -508,6 +508,14 @@ npm run release:ping -- patch # Ping preflight + version bump + commit; image pu
 
 ### Dependabot Configuration
 
+For repository hardening reviews, inspect live GitHub settings as well as the
+workflow files. A branch's `protected: true` flag does not prove that CI or PR
+reviews are required: PICR can have an active ruleset that only blocks deletion
+and force pushes. Read the ruleset's actual `rules` and workflow-token defaults
+before making claims about these protections. GitHub secret metadata exposes
+names and update dates, not Docker Hub token scopes or account 2FA status; do
+not infer those settings from the existence of `DOCKERHUB_TOKEN`.
+
 For a repository-wide security review, audit all seven tracked lockfiles: root,
 backend, frontend, shared, app, ping, and docs. Use
 `npm audit --package-lock-only --json --prefix <directory>` to inspect committed
