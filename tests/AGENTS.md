@@ -224,6 +224,10 @@ Files run sequentially, so a restart only affects the file that performs it.
 
 ## Local Build Requirement For API Tests
 
+- Version-dependent assertions must use the root `package.json`, not
+  `backend/package.json` (which has no version). `copy-backend-files.sh` writes
+  the root version to `dist/version.txt`, which is the container's runtime
+  version source.
 - `npm run test:api` ALSO runs against a Docker image built from `dist` (the
   compose file's `build: ../..` uses the Dockerfile, which `COPY`s `./dist`).
 - So after changing `backend/**` or `shared/**` (resolvers, GraphQL schema/args,

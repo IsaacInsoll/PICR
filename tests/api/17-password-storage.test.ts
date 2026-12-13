@@ -8,7 +8,7 @@ import {
   PASSWORD_FORMAT_VERSION,
   passwordFormatFloorDecision,
 } from '../../backend/boot/migratePasswordStorage';
-import backendPackage from '../../backend/package.json';
+import rootPackage from '../../package.json';
 import { editAdminUserMutation } from '../../shared/urql/mutations/editAdminUserMutation';
 import { deleteUserMutation } from '../../shared/urql/mutations/deleteUserMutation';
 import { editUserMutation } from '../../shared/urql/mutations/editUserMutation';
@@ -155,7 +155,7 @@ test('legacy hashes are wrapped at boot and upgraded after the password step, wi
   // Before a release bump, test images report the previous version and skip
   // the floor; release builds raise it.
   const expectedFloor =
-    passwordFormatFloorDecision(backendPackage.version, null).action === 'raise'
+    passwordFormatFloorDecision(rootPackage.version, null).action === 'raise'
       ? PASSWORD_FORMAT_VERSION
       : null;
   expect(
