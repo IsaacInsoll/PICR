@@ -587,6 +587,12 @@ a reverse proxy never sees a request for `/admin` when a visitor loads `/` and
 the SPA navigates there; any redirect meant to trigger a proxy rule must be an
 HTTP redirect issued by the server.
 
+Admin namespace isolation must also account for routing case sensitivity:
+Express and its routers default to case-insensitive matching. An admin handler
+must not accept `/ADMIN/...` outside a proxy's protected canonical `/admin`
+namespace. Proxy examples must cover both the bare `/admin` path and its
+descendants; Cloudflare Access's `/admin/*` wildcard excludes bare `/admin`.
+
 Native browser authorization uses `/app-sign-in` plus `/api/auth/native/*`.
 Codes are hashed, expire after 60 seconds, bind S256 PKCE and an exact callback,
 and are consumed transactionally under the source account lock. Exchange must

@@ -762,12 +762,29 @@ Examples:
 - Any `0.x` release must be able to upgrade directly to any `1.x` release.
 - Any `1.x` release must be able to upgrade directly to any `2.x` release.
 
-Design migrations around that promise. If a breaking schema or API cleanup is
-needed, ship it in the next major version instead of the middle of the current
-major. If a migration removes a column/table used by older versions, preserve
+Design migrations around that promise. If a breaking database schema change, or
+any change that would break public galleries, is needed, ship it in the next
+major version instead of the middle of the current major. If a migration removes a column/table used by older versions, preserve
 any required data before dropping it. Remember that Drizzle SQL migrations run
 before `backend/boot/dbMigrate.ts`, so data needed from a dropped column must be
 copied in SQL before the `DROP COLUMN`.
+
+The promise protects data and the people viewing galleries, not client
+compatibility for administrators. The web frontend ships in the same image as
+the backend, so changes to the API between them are never visible to anyone.
+Within a major version:
+
+- Never break the client experience: existing share links, image and ZIP URLs,
+  and viewing a public gallery must keep working across upgrades.
+- Breaking the administrator side is acceptable when it removes code or improves
+  security. Prefer forcing administrators to sign in again, or requiring a newer
+  mobile app release, over compatibility shims, legacy routes, staged
+  migrations, or fallback paths. Call it out in the release notes.
+- The mobile app (administrator-only) follows the server instead of spanning
+  versions: administrators update the server and app together. Do not add
+  fallbacks for older servers in the app, or keep old routes on the server for
+  older apps. When the app reaches a server too old for it, it must show a clear
+  "upgrade PICR" error rather than failing obscurely.
 
 Downgrades are allowed only to PICR versions greater than or equal to the
 database compatibility floor (`minimumPicrVersion`). If a migration makes older
@@ -775,6 +792,29 @@ versions unsafe, raise that floor in the same release. Restoring a backup taken
 before the upgrade is required to downgrade below the floor. PostgreSQL
 major-version upgrades are separate from PICR app upgrades and require their own
 documented database migration path.
+
+The floor is a release version, so builds that report the previous release
+(development, CI and `commit-*` images, until `npm run release` bumps
+`package.json`) must skip raising it; see `PASSWORD_FORMAT_VERSION` in
+`backend/boot/migratePasswordStorage.ts`.
+
+**Consider before 2.0** (deliberately deferred from the 1.8 password-storage
+work, which did not need them):
+
+- **A required upgrade stop:** 2.x accepts only databases that have booted a
+  named 1.x release (for example "1.N or later"), so 2.0 can delete 1.x-era
+  migrations and compatibility code. Enforce it in code with a clear "upgrade to
+  1.N first" boot error, not only in release notes.
+- **A data-format version instead of a version-string floor:** an integer in
+  `ServerOptions` that any build raises when it writes data older builds cannot
+  read, checked against the build's own constant, so development builds behave
+  like releases and the testing-channel downgrade hazard disappears. The same
+  number can enforce the upgrade stop. Keep writing `minimumPicrVersion` for as
+  long as 1.1-1.7 must be locked out.
+- **Wrapped password hashes:** an upgrade stop does not convert them, because
+  accounts that never sign in cannot be rehashed without their password.
+  Either keep the wrapped verifier (small) or adopt an explicit reset policy
+  for accounts unused since 1.8, announced in advance.
 
 ### Commit Format
 

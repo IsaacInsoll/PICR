@@ -134,13 +134,16 @@ Common faults include:
 - You can manually run `npm run test` before commit to verify locally\*
 
 `npm run workflow` runs the GitHub workflow locally through `act`. Docker Buildx
-steps use GitHub Actions cache settings (`cache-from/cache-to: type=gha`), and
-under `act` the build can succeed but the job still fail while exporting cache
-or build records to the local artifact-cache server. A failure like
+steps disable GitHub Actions cache imports/exports and build-record uploads
+under `act` using `env.ACT`; GitHub-hosted runs keep both enabled. The image
+build still runs locally. Without these guards, the build can succeed but the
+job still fail while exporting cache or build records to the local
+artifact-cache server. A failure like
 `exporting to GitHub Actions Cache ... dial tcp ... connect: connection refused`
 after `RUN ... npm run build` completed is an `act`/artifact-cache failure, not
-evidence that the image build itself failed. Re-run the workflow; if it repeats,
-validate the same Docker build without the GHA cache before debugging app code.
+evidence that the Dockerfile commands failed. Keep these guards when adding or
+updating Docker build steps; cleanup steps reporting success do not override
+the earlier build action's nonzero exit status.
 
 `npm run workflow:app` runs the path-filtered app compatibility workflow
 directly through its `workflow_dispatch` event, so local testing does not depend

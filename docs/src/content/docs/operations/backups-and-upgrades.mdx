@@ -102,6 +102,8 @@ Examples:
 - Any `0.x` release can upgrade directly to any `1.x` release.
 - Any `1.x` release can upgrade directly to any `2.x` release.
 
+Upgrades never break what your clients use: existing share links, image and download links, and public galleries keep working. Administrator-side changes are different. An upgrade may sign administrators out once, or require the matching [PICR mobile app](/PICR/integrations/mobile-app/) release; the release notes say when. Keep the server and the mobile app up to date together.
+
 The database records a minimum compatible PICR version when a migration makes older application versions unsafe. Downgrading below that floor requires restoring a database backup taken before the upgrade.
 
 ## PostgreSQL major upgrades

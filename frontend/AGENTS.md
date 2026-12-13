@@ -288,6 +288,14 @@ The shared admin/public folder patterns live in `helpers/folderRoutes.ts`; route
 matching helpers and `<Route>` declarations must use those constants so they do
 not drift apart.
 
+An endpoint split does not partition Graphcache. A query with the same document
+and variables can return an administrator's cached result after changing its
+URL and UUID header to a public link, without making a network request. Keep
+cache/client identity separate for the admin account and each public-link
+principal, while preserving it across token refreshes within one principal.
+Bind endpoint, credentials, and retries to that principal rather than reading
+the current browser route when an older queued operation is sent.
+
 ### Route Parameters
 
 ```typescript

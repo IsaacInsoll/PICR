@@ -85,6 +85,8 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: '📡 [ping] Build container (no push)'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: ${{ !env.ACT }}
         with:
           context: .
           file: ping/Dockerfile
@@ -93,8 +95,9 @@ jobs:
             PICR_GIT_SHA=${{ github.sha }}
             PICR_PING_VERSION=ci
           tags: picr-ping:ci
-          cache-from: type=gha,scope=picr-ping
-          cache-to: type=gha,mode=max,scope=picr-ping
+          # act's local cache endpoint may be unreachable from BuildKit.
+          cache-from: ${{ !env.ACT && 'type=gha,scope=picr-ping' || '' }}
+          cache-to: ${{ !env.ACT && 'type=gha,mode=max,scope=picr-ping' || '' }}
 
       - name: '🗃️ [backend] Lint'
         run: cd backend && npm run lint
