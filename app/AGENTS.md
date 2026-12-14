@@ -257,7 +257,28 @@ not add migration, password-manager, browser-return or server-address explainer
 paragraphs around the form. Show errors and cancellation/expiry feedback when
 relevant.
 
-App sign-in uses the server's `/app-sign-in` page through
+Everything the app calls lives under the server's `/admin` (#150): sign-in
+and refresh at `admin/api/auth/*` (`nativeAuthPath`), GraphQL at
+`admin/graphql`, the browser page at `admin/app-sign-in`. The access token
+travels in `PICR-Authorization` (`adminCredentialHeader`), never
+`Authorization`, which a reverse proxy may use for its own credentials. Media
+URLs (`/image/...`) are public and need no token. Do not add fallbacks to the
+pre-1.9 paths; the app follows the server.
+
+Server compatibility comes from `native/config` (`checkServerConfig` in
+`appLogin.ts`; this app speaks version 2). Only a genuine PICR reply may say
+which side to update: a lower version means "update PICR", a higher one
+"update the app". PICR before 1.9 answers `/admin/api/...` with its web page,
+so on a non-JSON reply the app asks the pre-1.9 `api/auth/native/config` once,
+only to recognise an old PICR (`{"version":1}`), never to sign in there.
+Anything else ambiguous (a proxy page, another site, a network failure, a
+proxy refusing the app's code exchange after the browser got through) is a
+neutral `invalid_response` or `network_error` that names the address, the proxy
+and the PICR version, and keeps saved credentials. Verified for #150 against a
+real 1.8.0 server, including an app session issued by 1.8.0 that keeps working
+after the server upgrade.
+
+App sign-in uses the server's `/admin/app-sign-in` page through
 `expo-web-browser.openAuthSessionAsync`. Passwords and 2FA stay in the browser;
 use `expo-crypto` for PKCE and state. Exact callbacks are
 `picr://auth/callback` and `picrdev://auth/callback`; keep the native callback

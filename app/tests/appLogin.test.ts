@@ -42,8 +42,17 @@ jest.mock('@/src/hooks/useLoginDetails', () => ({
   saveLoginDetails: jest.fn(),
 }));
 const fetchMock = jest.fn<typeof fetch>();
-const response = (body: object) =>
-  ({ ok: true, status: 200, json: async () => body }) as Response;
+const response = (body: object, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+/** A web page: what an old PICR, a proxy or another site sends. */
+const page = (status = 200) =>
+  new Response('<!doctype html><html></html>', {
+    status,
+    headers: { 'content-type': 'text/html' },
+  });
 const session = {
   accessToken: 'access',
   refreshToken: 'refresh',
@@ -60,7 +69,7 @@ describe('browser app sign-in', () => {
     global.fetch = fetchMock;
     fetchMock
       .mockReset()
-      .mockResolvedValueOnce(response({ version: 1 }))
+      .mockResolvedValueOnce(response({ version: 2 }))
       .mockResolvedValueOnce(response(session));
     jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
     jest
@@ -76,14 +85,19 @@ describe('browser app sign-in', () => {
       .calls[0];
     expect(callback).toBe('picrdev://auth/callback');
     const query = new URL(url);
-    expect(query.pathname).toBe('/picr/app-sign-in');
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'https://photos.example/picr/admin/api/auth/native/config',
+    );
+    expect(query.pathname).toBe('/picr/admin/app-sign-in');
     expect(query.searchParams.get('code_challenge_method')).toBe('S256');
     expect(query.searchParams.get('code_challenge')).toMatch(
       /^[A-Za-z0-9_-]{43}$/,
     );
     expect(query.searchParams.has('code_verifier')).toBe(false);
     const [tokenUrl, options] = fetchMock.mock.calls[1];
-    expect(tokenUrl).toBe('https://photos.example/picr/api/auth/native/token');
+    expect(tokenUrl).toBe(
+      'https://photos.example/picr/admin/api/auth/native/token',
+    );
     expect(options?.headers).toMatchObject({
       'x-picr-client': 'native',
       'x-picr-auth': '1',
@@ -141,11 +155,94 @@ describe('browser app sign-in', () => {
     await expect(appLogin('https://photos.example')).resolves.toBe(false);
     expect(saveLoginDetails).not.toHaveBeenCalled();
   });
-  it('does not open a browser on an incompatible server', async () => {
-    fetchMock.mockReset().mockResolvedValue(response({}));
-    await expect(appLogin('https://photos.example')).rejects.toMatchObject({
-      code: 'server_upgrade_required',
+  describe('server compatibility', () => {
+    const signIn = () => appLogin('https://photos.example');
+    const expectNoBrowser = () => {
+      expect(WebBrowser.openAuthSessionAsync).not.toHaveBeenCalled();
+      expect(saveLoginDetails).not.toHaveBeenCalled();
+    };
+
+    it('recognises PICR before 1.9 by its config at the former path', async () => {
+      fetchMock
+        .mockReset()
+        .mockResolvedValueOnce(page())
+        .mockResolvedValueOnce(response({ version: 1 }));
+      await expect(signIn()).rejects.toMatchObject({
+        code: 'server_upgrade_required',
+      });
+      expect(fetchMock.mock.calls[1][0]).toBe(
+        'https://photos.example/api/auth/native/config',
+      );
+      expectNoBrowser();
     });
-    expect(WebBrowser.openAuthSessionAsync).not.toHaveBeenCalled();
+
+    it('asks to upgrade PICR when the server reports an older sign-in version', async () => {
+      fetchMock.mockReset().mockResolvedValueOnce(response({ version: 1 }));
+      await expect(signIn()).rejects.toMatchObject({
+        code: 'server_upgrade_required',
+      });
+      expectNoBrowser();
+    });
+
+    it('asks to update the app when the server reports a newer sign-in version', async () => {
+      fetchMock.mockReset().mockResolvedValueOnce(response({ version: 3 }));
+      await expect(signIn()).rejects.toMatchObject({
+        code: 'app_upgrade_required',
+      });
+      expectNoBrowser();
+    });
+
+    it.each([
+      ['a web page at both paths (a proxy or another site)', page(), page()],
+      ['a proxy refusal at both paths', page(401), page(401)],
+      [
+        'a JSON reply without PICR config',
+        response({ hello: 'world' }),
+        page(),
+      ],
+      [
+        'a web page, then PICR 1.9 not knowing the former path',
+        page(404),
+        response({ error: 'Not found' }, 404),
+      ],
+    ])('stays neutral for %s', async (_label, first, second) => {
+      fetchMock
+        .mockReset()
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(second);
+      await expect(signIn()).rejects.toMatchObject({
+        code: 'invalid_response',
+      });
+      expectNoBrowser();
+    });
+
+    it('stays neutral when the server cannot be reached', async () => {
+      fetchMock.mockReset().mockRejectedValue(new TypeError('offline'));
+      await expect(signIn()).rejects.toMatchObject({ code: 'network_error' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expectNoBrowser();
+    });
+
+    it('stays neutral when a proxy refuses the code exchange the browser passed', async () => {
+      fetchMock
+        .mockReset()
+        .mockResolvedValueOnce(response({ version: 2 }))
+        .mockResolvedValueOnce(page(401));
+      await expect(signIn()).rejects.toMatchObject({
+        code: 'invalid_response',
+      });
+      expect(saveLoginDetails).not.toHaveBeenCalled();
+    });
+
+    it('treats a JSON token reply without a session as not PICR', async () => {
+      fetchMock
+        .mockReset()
+        .mockResolvedValueOnce(response({ version: 2 }))
+        .mockResolvedValueOnce(response({ ok: true }));
+      await expect(signIn()).rejects.toMatchObject({
+        code: 'invalid_response',
+      });
+      expect(saveLoginDetails).not.toHaveBeenCalled();
+    });
   });
 });

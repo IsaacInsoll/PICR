@@ -35,7 +35,11 @@ const getOperationMetadata = (result: OperationResult) => {
   };
 };
 
-// copied from App version, refactor to support frontend (web) as well
+/**
+ * The mobile app's admin GraphQL client. `url` is the server's base URL; admin
+ * GraphQL lives at `admin/graphql` (#150), and the caller's auth exchange adds
+ * the `PICR-Authorization` header.
+ */
 export const picrUrqlClient = (
   url: string,
   headers: HeadersInit,
@@ -61,7 +65,11 @@ export const picrUrqlClient = (
       );
 
   return new Client({
-    url: url + 'graphql',
+    url: url + 'admin/graphql',
+    // Always POST, like the web admin client: an auth gateway in front of
+    // `/admin` copies the URL into a size-limited header, and admin responses
+    // are never cached, so GET gains nothing.
+    preferGetMethod: false,
     suspense: true,
     exchanges: [
       urqlCacheExchange,

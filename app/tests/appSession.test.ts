@@ -46,7 +46,7 @@ const json = (data: unknown, status = 200) =>
   });
 const api = () =>
   new Client({
-    url: 'https://photos.example/picr/graphql',
+    url: 'https://photos.example/picr/admin/graphql',
     exchanges: [...createAppAuthExchanges('session'), fetchExchange],
   });
 const me = gql`
@@ -114,7 +114,7 @@ describe('renewable app sessions', () => {
     await requested;
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe(
-      'https://photos.example/picr/api/auth/refresh',
+      'https://photos.example/picr/admin/api/auth/refresh',
     );
     finish(json({ accessToken: fresh, refreshToken: 'rotated' }));
     expect(
@@ -124,7 +124,7 @@ describe('renewable app sessions', () => {
     expect(store.get(loginDetailsAtom)?.refreshToken).toBe('rotated');
     expect(appSessionIdentity(fresh)).toBe(appSessionIdentity(old));
     for (const [, options] of fetchMock.mock.calls.slice(1))
-      expect(new Headers(options?.headers).get('authorization')).toBe(
+      expect(new Headers(options?.headers).get('picr-authorization')).toBe(
         `Bearer ${fresh}`,
       );
   });
@@ -165,10 +165,12 @@ describe('renewable app sessions', () => {
     expect(result.data).toEqual({ folder: { id: '3' } });
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(fetchMock.mock.calls[1][0]).toBe(
-      'https://photos.example/picr/api/auth/refresh',
+      'https://photos.example/picr/admin/api/auth/refresh',
     );
     expect(
-      new Headers(fetchMock.mock.calls[2][1]?.headers).get('authorization'),
+      new Headers(fetchMock.mock.calls[2][1]?.headers).get(
+        'picr-authorization',
+      ),
     ).toBe(`Bearer ${fresh}`);
     expect(store.get(loginDetailsAtom)?.refreshToken).toBe('rotated');
   });

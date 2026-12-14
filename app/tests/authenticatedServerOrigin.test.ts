@@ -46,7 +46,7 @@ describe('server origin contract', () => {
     });
 
     expect(origin?.requestHeaders).toEqual({
-      authorization: 'Bearer secret-token',
+      'picr-authorization': 'Bearer secret-token',
       'user-agent': 'PICR ios 1.0',
     });
     expect(origin?.baseUrl).toBe('https://picr.example.com/base/');

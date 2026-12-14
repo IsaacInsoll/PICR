@@ -7,7 +7,11 @@ import {
 type NativeAuthErrorCode =
   | AdminAuthErrorCode
   | 'invalid_server'
+  /** A genuine PICR reply proves the server is older than this app supports. */
   | 'server_upgrade_required'
+  /** A genuine PICR reply proves the server is newer than this app supports. */
+  | 'app_upgrade_required'
+  /** Not a PICR reply: a proxy page, another site, or an old server's HTML. */
   | 'invalid_response'
   | 'network_error'
   | 'invalid_callback';
@@ -20,17 +24,22 @@ export class NativeAuthError extends Error {
     super(code);
   }
 }
+/** PICR's admin sign-in endpoints, under `/admin` since 1.9 (#150). */
+export const nativeAuthPath = (path: string) => `admin/api/auth/${path}`;
+
 export async function nativeAuthRequest(
   server: string,
   path: string,
   body: object = {},
+  /** Only for recognising an older PICR; never to sign in. */
+  url: (path: string) => string = nativeAuthPath,
 ): Promise<unknown> {
   const origin = createServerOrigin(server);
   if (!origin) throw new NativeAuthError('invalid_server');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20_000);
   try {
-    const response = await fetch(origin.urlForPath(`api/auth/${path}`), {
+    const response = await fetch(origin.urlForPath(url(path)), {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -41,8 +50,8 @@ export async function nativeAuthRequest(
       body: JSON.stringify(body),
       signal: controller.signal,
     });
-    if (response.status === 404)
-      throw new NativeAuthError('server_upgrade_required', 404);
+    // A 404 alone proves nothing (a wrong address, a proxy, an old server):
+    // PICR's own replies are JSON, so anything else is `invalid_response`.
     let result: unknown;
     try {
       result = await response.json();
@@ -82,10 +91,13 @@ export function nativeAuthErrorMessage(error: unknown): string {
     return 'Unable to finish signing in. Please try again.';
   switch (error.code) {
     case 'server_upgrade_required':
+      return 'Your server runs an older version of PICR. Update PICR on your server to version 1.9 or later, then try again.';
+    case 'app_upgrade_required':
+      return 'Your server runs a newer version of PICR than this app supports. Update the PICR app, then try again.';
     case 'invalid_response':
-      return 'This server could not start app sign-in. Update PICR on your server and check that the URL opens your PICR website.';
+      return 'The reply did not come from a compatible PICR server. Check the server address, any proxy in front of PICR, and that the server runs PICR 1.9 or later.';
     case 'network_error':
-      return 'Unable to reach your server. Check the server address and your connection, then try again.';
+      return 'Unable to reach your server. Check the server address, your connection, and any proxy in front of PICR, then try again.';
     case 'invalid_server':
       return 'Enter the address of your PICR server.';
     case 'session_expired':

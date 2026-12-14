@@ -7,6 +7,46 @@ import { createServerOrigin } from './authenticatedServerOrigin';
 import { NativeAuthError, nativeAuthRequest } from './nativeAuthRequest';
 import { saveLoginDetails } from '../hooks/useLoginDetails';
 
+/** The app-sign-in contract this app speaks (`native/config` version). */
+const supportedConfigVersion = 2;
+const configSchema = z.object({ version: z.number().int() });
+
+/**
+ * Asks the server which app sign-in it supports. Only a genuine PICR reply
+ * produces "upgrade PICR" or "update the app"; anything ambiguous (a proxy
+ * page, another site, a network failure) stays a neutral error.
+ */
+async function checkServerConfig(server: string): Promise<void> {
+  let reply: unknown;
+  try {
+    reply = await nativeAuthRequest(server, 'native/config');
+  } catch (error) {
+    if (
+      !(error instanceof NativeAuthError) ||
+      error.code !== 'invalid_response'
+    )
+      throw error;
+    // PICR before 1.9 has no `/admin/api` and answers it with its web page.
+    // Its config at the former path identifies it; the app never signs in there.
+    const legacy = await nativeAuthRequest(
+      server,
+      'native/config',
+      {},
+      (path) => `api/auth/${path}`,
+    ).catch(() => undefined);
+    const parsed = configSchema.safeParse(legacy);
+    if (parsed.success && parsed.data.version < supportedConfigVersion)
+      throw new NativeAuthError('server_upgrade_required');
+    throw error;
+  }
+  const parsed = configSchema.safeParse(reply);
+  if (!parsed.success) throw new NativeAuthError('invalid_response');
+  if (parsed.data.version < supportedConfigVersion)
+    throw new NativeAuthError('server_upgrade_required');
+  if (parsed.data.version > supportedConfigVersion)
+    throw new NativeAuthError('app_upgrade_required');
+}
+
 const sessionSchema = z.object({
   accessToken: z.string().min(1),
   refreshToken: z.string().min(1),
@@ -27,9 +67,7 @@ export const appLogin = (server: string): Promise<boolean> => {
 async function browserLogin(server: string): Promise<boolean> {
   const origin = createServerOrigin(server);
   if (!origin) throw new NativeAuthError('invalid_server');
-  const config = await nativeAuthRequest(origin.baseUrl, 'native/config');
-  if (!z.object({ version: z.literal(1) }).safeParse(config).success)
-    throw new NativeAuthError('server_upgrade_required');
+  await checkServerConfig(origin.baseUrl);
   await SecureStore.setItemAsync('login-server', origin.baseUrl);
   const verifier = await randomValue();
   const state = await randomValue();
@@ -47,7 +85,7 @@ async function browserLogin(server: string): Promise<boolean> {
     Application.applicationId === 'com.isaacinsoll.picr.dev'
       ? 'picrdev://auth/callback'
       : 'picr://auth/callback';
-  const loginUrl = new URL(origin.urlForPath('app-sign-in'));
+  const loginUrl = new URL(origin.urlForPath('admin/app-sign-in'));
   loginUrl.searchParams.set('redirect_uri', redirectUri);
   loginUrl.searchParams.set('code_challenge', challenge);
   loginUrl.searchParams.set('code_challenge_method', 'S256');
@@ -80,13 +118,17 @@ async function browserLogin(server: string): Promise<boolean> {
     callback.searchParams.has('error')
   )
     throw new NativeAuthError('invalid_callback');
-  const session = sessionSchema.parse(
+  // A proxy that let the browser through can still refuse the app's own
+  // request (a password prompt or login gateway): that reply is not PICR's.
+  const exchanged = sessionSchema.safeParse(
     await nativeAuthRequest(origin.baseUrl, 'native/token', {
       code,
       codeVerifier: verifier,
       redirectUri,
     }),
   );
+  if (!exchanged.success) throw new NativeAuthError('invalid_response');
+  const session = exchanged.data;
   await saveLoginDetails({
     server: origin.baseUrl,
     token: session.accessToken,

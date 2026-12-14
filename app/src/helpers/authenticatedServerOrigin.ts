@@ -1,6 +1,7 @@
 import type { AllSize } from '@shared/thumbnailSize';
 import type { ThumbnailVariantToken } from '@shared/thumbnailVariants';
 import type { ImageUrlFileInput } from '@shared/types/ui';
+import { adminCredentialHeader } from '@shared/auth/adminAuth';
 import { imageURL } from '@/src/helpers/imageURL';
 
 export interface ServerOrigin {
@@ -85,7 +86,7 @@ export const createAuthenticatedServerOrigin = ({
   return {
     ...origin,
     requestHeaders: {
-      authorization: `Bearer ${token}`,
+      [adminCredentialHeader]: `Bearer ${token}`,
       'user-agent': userAgent,
     },
   };

@@ -241,13 +241,20 @@ export const fileFragment = gql(`
 // shared/urql/urqlClient.tsx
 export const picrUrqlClient = (url: string, headers: HeadersInit) => {
   return new Client({
-    url: url + 'graphql',
+    url: url + 'admin/graphql',
+    preferGetMethod: false,
     suspense: true,
     exchanges: [urqlCacheExchange, retry, fetchExchange],
     fetchOptions: () => ({ headers }),
   });
 };
 ```
+
+Only the app uses `picrUrqlClient`; the web frontend builds its own clients in
+`frontend/src/urqlClient.ts`. It is an admin client: since #150 it targets
+`admin/graphql` and always POSTs (an auth gateway in front of `/admin` copies
+the URL into a size-limited header), and the app's auth exchange sends the token
+as `PICR-Authorization`.
 
 The native client supplies app-owned `authExchanges` to `picrUrqlClient`.
 Keep those between the global error exchange and retry/fetch, so the global

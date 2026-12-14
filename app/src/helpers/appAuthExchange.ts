@@ -5,6 +5,7 @@ import { CombinedError, mapExchange } from 'urql';
 import type { Exchange, Operation } from 'urql';
 import { isAuthExpiredError } from '@shared/urql/errorClassification';
 import { AUTH_REASON } from '@shared/auth/authErrorContract';
+import { adminCredentialHeader } from '@shared/auth/adminAuth';
 import { loginDetailsAtom } from '../hooks/useLoginDetails';
 import { isRejectedNativeSession } from './nativeAuthRequest';
 import {
@@ -59,7 +60,7 @@ export function createAppAuthExchanges(identity: string): Exchange[] {
   const auth = authExchange(async (utilities) => ({
     addAuthToOperation: (operation) =>
       utilities.appendHeaders(operation, {
-        authorization: current() ? `Bearer ${current()?.token}` : '',
+        [adminCredentialHeader]: current() ? `Bearer ${current()?.token}` : '',
       }),
     willAuthError: () => !!current() && appTokenNeedsRefresh(),
     didAuthError: (error, operation) =>
