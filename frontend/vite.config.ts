@@ -10,7 +10,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import babel from '@rolldown/plugin-babel';
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
-import { Kind, parse } from 'graphql';
+import {
+  devAuthRequestPolicy,
+  devGraphqlPaths,
+  isBlockedGraphqlQueryString,
+  isMutationPayload,
+  stripBasePrefix,
+} from './src/devServer/devBackendPolicy';
 
 // https://vitejs.dev/config/
 
@@ -60,15 +66,6 @@ const normalizeBackendUrl = (rawBackendUrl?: string) => {
   url.search = '';
   url.hash = '';
   return url;
-};
-
-const stripBasePrefix = (requestPath: string, basePrefix: string) => {
-  if (!basePrefix) return requestPath;
-  if (requestPath === basePrefix) return '/';
-  if (requestPath.startsWith(`${basePrefix}/`)) {
-    return requestPath.slice(basePrefix.length);
-  }
-  return requestPath;
 };
 
 const proxyTargetFromUrl = (backendUrl: URL) => backendUrl.origin;
@@ -152,64 +149,6 @@ const headerValue = (
   return value;
 };
 
-type GraphqlRequestPolicy = 'allow' | 'block' | 'unknown';
-
-const graphqlRequestPolicy = (
-  query: unknown,
-  operationName?: unknown,
-): GraphqlRequestPolicy => {
-  if (typeof query !== 'string') return 'unknown';
-
-  try {
-    const parsed = parse(query);
-    const operations = parsed.definitions.filter(
-      (definition) => definition.kind === Kind.OPERATION_DEFINITION,
-    );
-    if (typeof operationName === 'string' && operationName) {
-      const operation = operations.find(
-        (definition) => definition.name?.value === operationName,
-      );
-      if (!operation) return 'unknown';
-      return operation.operation === 'mutation' ? 'block' : 'allow';
-    }
-
-    return operations.some((operation) => operation.operation === 'mutation')
-      ? 'block'
-      : 'allow';
-  } catch {
-    return /^\s*mutation\b/i.test(query) ? 'block' : 'allow';
-  }
-};
-
-const isMutationPayload = (body: string, contentType: string | undefined) => {
-  if (contentType?.includes('application/json')) {
-    let payload: unknown;
-    try {
-      payload = JSON.parse(body) as unknown;
-    } catch {
-      return true;
-    }
-
-    const operations = Array.isArray(payload) ? payload : [payload];
-    return operations.some((operation) => {
-      if (
-        operation === null ||
-        typeof operation !== 'object' ||
-        !('query' in operation)
-      ) {
-        return true;
-      }
-      const policy = graphqlRequestPolicy(
-        operation.query,
-        'operationName' in operation ? operation.operationName : undefined,
-      );
-      return policy !== 'allow';
-    });
-  }
-
-  return graphqlRequestPolicy(body) !== 'allow';
-};
-
 const createDevBackendOverridePlugin = (
   backendUrl: URL | null,
   basePrefix: string,
@@ -219,24 +158,18 @@ const createDevBackendOverridePlugin = (
     if (!backendUrl) return;
 
     const backendBasePrefix = backendBasePrefixFromUrl(backendUrl);
-    const graphqlPaths = new Set([
-      '/graphql',
-      ...(basePrefix ? [`${basePrefix}/graphql`] : []),
-    ]);
+    const graphqlPaths = devGraphqlPaths(basePrefix);
 
     server.middlewares.use(async (req, res, next) => {
       const rawUrl = req.url ?? '';
       const parsedUrl = new URL(rawUrl, 'http://localhost');
-      const localPath = stripBasePrefix(parsedUrl.pathname, basePrefix);
-      if (localPath.startsWith('/api/auth')) {
-        const allowed = new Set([
-          '/api/auth/login',
-          '/api/auth/verify',
-          '/api/auth/refresh',
-          '/api/auth/logout',
-          '/api/auth/security',
-        ]);
-        if (req.method !== 'POST' || !allowed.has(localPath)) {
+      const authPolicy = devAuthRequestPolicy(
+        req.method,
+        parsedUrl.pathname,
+        basePrefix,
+      );
+      if (authPolicy !== 'not_auth') {
+        if (authPolicy === 'block') {
           res.statusCode = 403;
           res.setHeader('content-type', 'application/json');
           res.end(JSON.stringify({ error: 'invalid_request' }));
@@ -293,9 +226,7 @@ const createDevBackendOverridePlugin = (
             return;
           }
         } else {
-          const query = parsedUrl.searchParams.get('query');
-          const operationName = parsedUrl.searchParams.get('operationName');
-          if (graphqlRequestPolicy(query, operationName) !== 'allow') {
+          if (isBlockedGraphqlQueryString(parsedUrl.searchParams)) {
             res.statusCode = 403;
             res.setHeader('content-type', 'application/json');
             res.end(

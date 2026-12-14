@@ -1263,7 +1263,11 @@ npm run workflow
 
 The read-only backend override permits `/api/auth` login, verification, refresh,
 logout, and security-status reads, while blocking enrollment and security-policy
-writes. Keep this allowlist alongside the GraphQL mutation guard in Vite. Auth
+writes. Both that allowlist and the GraphQL mutation guard live in
+`src/devServer/devBackendPolicy.ts` (imported by `vite.config.ts`, which is not
+itself type-checked or unit tested) with unit tests beside it; change the rules
+there, not inline in Vite. When moving API paths, move these rules with them:
+a proxied path the rules do not cover reaches the other backend unguarded. Auth
 proxying must rewrite Origin and the refresh-cookie path for differing base paths.
 
 Security dialogs mount conditionally and unmount on close, matching the existing
