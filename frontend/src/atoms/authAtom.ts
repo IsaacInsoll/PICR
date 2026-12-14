@@ -2,6 +2,14 @@ import { atom, useAtomValue } from 'jotai';
 
 export const authKeyAtom = atom('');
 
+/**
+ * Advanced by explicit sign-in and sign-out, never by token rotation. The admin
+ * GraphQL client and its cache belong to one generation (#150): a new
+ * generation gets a new client, and work from an older one never uses the new
+ * session's credentials.
+ */
+export const adminSessionGenerationAtom = atom(0);
+
 const createFallbackSessionKey = () => {
   const browserCrypto: Partial<Crypto> = globalThis.crypto;
   const bytes = new Uint8Array(16);

@@ -12,7 +12,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from 'urql';
 import { publicLinkInfoQuery } from '@shared/urql/queries/publicLinkInfoQuery';
 import { getUUID } from '../helpers/getUUID';
-import { setPublicLinkPasscode } from '../helpers/publicLinkPasscode';
+import {
+  getPublicLinkPasscode,
+  setPublicLinkPasscode,
+} from '../helpers/publicLinkPasscode';
 import { PasswordIcon } from '../PicrIcons';
 import { applyBrandingDefaults, themeModeAtom } from '../atoms/themeModeAtom';
 import { useAtomValue, useSetAtom } from 'jotai';
@@ -37,14 +40,23 @@ export const usePublicLinkPasscodeGate = (): {
   const setThemeMode = useSetAtom(themeModeAtom);
   const accessIncident = useAtomValue(publicLinkAccessIncidentAtom);
   const [passcode, setPasscode] = useState('');
-  const [hasAttempted, setHasAttempted] = useState(false);
+  // Submitting a passcode replaces this link's GraphQL client, which remounts
+  // this gate (#150). A stored passcode that still leaves the link locked was
+  // therefore an unsuccessful attempt.
+  const [hasAttempted, setHasAttempted] = useState(
+    () => !!uuid && !!getPublicLinkPasscode(uuid),
+  );
   const incidentRefreshStarted = useRef<number | null>(null);
   const queryContext = useMemo(() => ({ suspense: false }), []);
+  // Always asked of the server when the gate mounts, which happens once per
+  // link client: returning to a retained link revalidates its access before
+  // any cached gallery content is shown.
   const [result, reexecuteQuery] = useQuery({
     query: publicLinkInfoQuery,
     variables: { uuid: uuid ?? '' },
     pause: !uuid,
     context: queryContext,
+    requestPolicy: 'network-only',
   });
 
   const info = result.data?.publicLinkInfo;
@@ -124,22 +136,18 @@ export const usePublicLinkPasscodeGate = (): {
 
   const pauseMe =
     !!uuid &&
-    (result.fetching || isLocked || expired || unavailable || comingSoon);
+    (!info ||
+      result.fetching ||
+      isLocked ||
+      expired ||
+      unavailable ||
+      comingSoon);
 
   if (!uuid) return { pauseMe: false, element: null };
 
-  if (!info && result.fetching) {
-    return {
-      pauseMe,
-      element: (
-        <Center mih="100dvh">
-          <Loader />
-        </Center>
-      ),
-    };
-  }
-
-  if (incidentExpired && !info) {
+  // Until the access check succeeds (still pending, or failed), nothing of
+  // the gallery is shown, including content cached from an earlier visit.
+  if (!info) {
     return {
       pauseMe,
       element: (
@@ -151,7 +159,7 @@ export const usePublicLinkPasscodeGate = (): {
   }
 
   if (expired) {
-    const expiration = info?.expiresAt
+    const expiration = info.expiresAt
       ? formatDate(info.expiresAt, { dateStyle: 'long', timeStyle: 'short' })
       : null;
     return {
@@ -202,9 +210,9 @@ export const usePublicLinkPasscodeGate = (): {
       pauseMe,
       element: (
         <ComingSoonPage
-          galleryName={info?.galleryName ?? undefined}
-          estimatedDeliveryAt={info?.estimatedDeliveryAt ?? undefined}
-          message={info?.comingSoonMessage ?? undefined}
+          galleryName={info.galleryName ?? undefined}
+          estimatedDeliveryAt={info.estimatedDeliveryAt ?? undefined}
+          message={info.comingSoonMessage ?? undefined}
           onCheck={() => reexecuteQuery({ requestPolicy: 'network-only' })}
           checking={result.fetching}
         />
@@ -214,11 +222,9 @@ export const usePublicLinkPasscodeGate = (): {
 
   if (!isLocked) return { pauseMe, element: null };
 
-  const submit = () => {
-    setHasAttempted(true);
-    setPublicLinkPasscode(uuid, passcode);
-    reexecuteQuery({ requestPolicy: 'network-only' });
-  };
+  // Storing the passcode gives this link a new client, which remounts the gate
+  // and checks again with the new passcode.
+  const submit = () => setPublicLinkPasscode(uuid, passcode);
 
   return {
     pauseMe,
@@ -231,7 +237,7 @@ export const usePublicLinkPasscodeGate = (): {
               <LanguageSwitcher />
             </Group> */}
             <Text component="h1" size="xl" fw={700}>
-              {info?.galleryName ?? t('passcode.defaultTitle')}
+              {info.galleryName ?? t('passcode.defaultTitle')}
             </Text>
             <Text c="dimmed">{t('passcode.description')}</Text>
             <PasswordInput

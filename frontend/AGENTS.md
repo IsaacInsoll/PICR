@@ -296,6 +296,42 @@ principal, while preserving it across token refreshes within one principal.
 Bind endpoint, credentials, and retries to that principal rather than reading
 the current browser route when an older queued operation is sent.
 
+This is implemented by `urql/GraphqlClientProvider.tsx` and
+`urql/clientIdentity.ts`. Each identity gets its own client: `admin:<sign-in
+generation>:<account>` or `link:<uuid>:<passcode version>`. Rules that are easy
+to break:
+
+- **Sign-in generation and account, both.** `adminSessionGenerationAtom`
+  advances on explicit login and logout (which also clears the old token at
+  once), never on token rotation, so logging out and back in as the same
+  account starts a new client and cache. The account (`userId` from the token)
+  covers what the generation cannot: another tab signing in as a different
+  account replaces the shared refresh cookie, and this tab's next refresh then
+  returns that account's token. That retires the old client, so its cache is
+  never reused and its queued operations never carry the other account's token.
+  Expiry (account becomes '') retires the client the same way.
+- **Passcode version, not passcode.** `setPublicLinkPasscode` and
+  `clearPublicLinkPasscode` bump the link's version, which replaces its client.
+  A link client binds its passcode when created. Never put a passcode in a key.
+- **Results belong to their client.** `createGlobalErrorExchange(identity)` and
+  `createAdminAuthExchanges(generation)` act only for a current identity, and
+  use the identity's own UUID. Never read `getUUID()` or the current session
+  when a reply lands: a late reply from a retired sign-in or passcode is ignored.
+- **GraphQL views remount per identity.** `App.tsx` keys `UserProvider` by the
+  client key, so no component keeps results from another identity. Never key a
+  REST-only screen that hosts a sign-in (`NativeSignIn`): signing in changes
+  the key, and remounting loses its flow state (for example, returning straight
+  to the app after a fresh login). Anything that must survive a passcode submit
+  (the "incorrect passcode" state) is derived from stored state, not component
+  state.
+- **Revalidate before showing cached gallery content.** The passcode gate asks
+  `publicLinkInfo` with `network-only` each time it mounts and shows nothing of
+  the gallery until that succeeds, so a link disabled or expired meanwhile shows
+  its gate rather than cached photos.
+- **No admin work on gallery pages.** The admin session is restored on the
+  first visit to the admin side (`ensureAdminSessionRestored`), not on page
+  load, and gallery pages use a link client with no admin exchanges.
+
 ### Route Parameters
 
 ```typescript
@@ -1274,11 +1310,17 @@ Security dialogs mount conditionally and unmount on close, matching the existing
 management editors. Finishing enrollment replaces the access token; destroy the old dialog and its secret state in the same completion path
 rather than leaving a closed security form mounted through that replacement.
 
-Key the admin URQL client by account identity, not the current JWT string.
-Graphcache constructs a new store for every new client even when the exchange
-factory is shared. Token rotation must preserve unfinished forms and cache.
+Key the admin URQL client by sign-in generation, not the current JWT string
+(see the client identity rules above). Graphcache constructs a new store for
+every new client even when the exchange factory is shared. Token rotation must
+preserve unfinished forms and cache.
 Authentication rejection recovery belongs before the global error exchange;
 retry once after refresh and never replay a partially successful mutation.
+
+Cache-isolation test fixtures must respect the GraphQL schema. `Query.folder`
+is non-nullable: mocking `{ data: { folder: null } }` can make Graphcache return
+`data: null`. Use valid folder payloads with distinct names to prove that one
+account never receives another account's cached result.
 
 Admin GraphQL refresh uses `@urql/exchange-auth` with the result adapter in
 `urql/adminAuthExchange.ts`. Keep the global error exchange above auth so it
@@ -1310,6 +1352,12 @@ new login and make a stale REST operation pass its account-identity check.
 Regression tests must hold the refresh response pending while switching accounts
 or logging out, and verify that neither success nor failure changes the newer
 session or replays the old operation.
+Delayed logout completion has the same ownership check: a sign-in completed
+while the logout was pending keeps its token. The refresh cookie is not
+ordered: if the logout response's `Set-Cookie` lands after the new login's,
+the new session loses its cookie and ends at the next refresh (within 15
+minutes). That fails closed, needs a logout and login within one round trip,
+and was judged not worth serialising auth requests for (#150).
 
 Administrator authenticator and server-wide 2FA policy controls live in compact
 responsive cards above the users list in Settings → Users & Security. Keep the

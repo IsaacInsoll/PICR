@@ -1,14 +1,7 @@
-import {
-  adminSessionPrincipal,
-  markAdminActivity,
-  restoreAdminSession,
-} from './helpers/adminSession';
-import { createClient } from './urqlClient';
-import { Provider as URQLProvider } from 'urql';
+import { markAdminActivity } from './helpers/adminSession';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { NativeSignIn } from './pages/NativeSignIn';
 import { HashNavigationProvider } from './hooks/useHashNavigation';
-import { authKeyAtom, useSessionKey } from './atoms/authAtom';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { themeModeAtom } from './atoms/themeModeAtom';
 
@@ -28,7 +21,7 @@ import { Notifications } from '@mantine/notifications';
 import { DatesProvider } from '@mantine/dates';
 import { theme } from './theme';
 import { UserProvider } from './components/UserProvider';
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { PicrErrorBoundary } from './components/PicrErrorBoundary';
 import { lightboxRefAtom } from './atoms/lightboxRefAtom';
 import { getBaseHrefPathname } from './helpers/baseHref';
@@ -41,11 +34,10 @@ import { VersionWatcher } from './components/VersionWatcher';
 import { headingFontFamily } from './helpers/fontFamily';
 import { useLanguage } from './i18n/useLanguage';
 import { datesProviderSettingsFor } from './i18n/mantineDates';
+import { GraphqlClientProvider } from './urql/GraphqlClientProvider';
 
 const App = () => {
-  const [authReady, setAuthReady] = useState(false);
   useEffect(() => {
-    void restoreAdminSession().finally(() => setAuthReady(true));
     window.addEventListener('pointerdown', markAdminActivity);
     window.addEventListener('keydown', markAdminActivity);
     return () => {
@@ -53,13 +45,6 @@ const App = () => {
       window.removeEventListener('keydown', markAdminActivity);
     };
   }, []);
-  const authKey = useAtomValue(authKeyAtom);
-  const principal = adminSessionPrincipal(authKey);
-  const sessionKey = useSessionKey();
-  const client = useMemo(
-    () => createClient(principal, sessionKey),
-    [principal, sessionKey],
-  );
   const customTheme = useAtomValue(themeModeAtom);
   const { catalogLanguage, formattingLocale } = useLanguage();
   const basePathname = getBaseHrefPathname();
@@ -100,41 +85,46 @@ const App = () => {
   }, [customTheme.headingFontKey]);
 
   return (
-    <URQLProvider value={client}>
-      <BrowserRouter basename={basePathname || undefined}>
-        <HashNavigationProvider>
-          <MantineProvider
-            theme={mantineTheme}
-            cssVariablesResolver={v8CssVariablesResolver}
-            forceColorScheme={forceColorScheme}
-            defaultColorScheme={'auto'}
-          >
-            <DatesProvider settings={datesSettings}>
-              <DevBackendOverrideBanner />
-              <Portal className="lightbox-portal">
-                <div ref={portal} />
-              </Portal>
-              <PicrErrorBoundary>
-                <Suspense fallback={<PicrLoadingOverlay />}>
-                  {authReady ? (
+    <BrowserRouter basename={basePathname || undefined}>
+      <HashNavigationProvider>
+        <MantineProvider
+          theme={mantineTheme}
+          cssVariablesResolver={v8CssVariablesResolver}
+          forceColorScheme={forceColorScheme}
+          defaultColorScheme={'auto'}
+        >
+          <DatesProvider settings={datesSettings}>
+            <DevBackendOverrideBanner />
+            <Portal className="lightbox-portal">
+              <div ref={portal} />
+            </Portal>
+            <PicrErrorBoundary>
+              <Suspense fallback={<PicrLoadingOverlay />}>
+                <GraphqlClientProvider fallback={<PicrLoadingOverlay />}>
+                  {(clientKey) => (
                     <Routes>
+                      {/* REST only: it must keep its state across the
+                          sign-in it hosts, which changes the client key. */}
                       <Route path="/app-sign-in" element={<NativeSignIn />} />
-                      <Route path="*" element={<UserProvider />} />
+                      {/* Remount per identity so no GraphQL view keeps
+                          another identity's results (#150). */}
+                      <Route
+                        path="*"
+                        element={<UserProvider key={clientKey} />}
+                      />
                     </Routes>
-                  ) : (
-                    <PicrLoadingOverlay />
                   )}
-                  <DownloadSharePromptHost />
-                  <Notifications pauseResetOnHover="notification" />
-                </Suspense>
-              </PicrErrorBoundary>
-              <GlobalErrorOverlay />
-              <VersionWatcher />
-            </DatesProvider>
-          </MantineProvider>
-        </HashNavigationProvider>
-      </BrowserRouter>
-    </URQLProvider>
+                </GraphqlClientProvider>
+                <DownloadSharePromptHost />
+                <Notifications pauseResetOnHover="notification" />
+              </Suspense>
+            </PicrErrorBoundary>
+            <GlobalErrorOverlay />
+            <VersionWatcher />
+          </DatesProvider>
+        </MantineProvider>
+      </HashNavigationProvider>
+    </BrowserRouter>
   );
 };
 

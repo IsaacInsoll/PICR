@@ -8,18 +8,31 @@ import { getDefaultStore } from 'jotai';
 import { authKeyAtom } from '../atoms/authAtom';
 import {
   adminAccessTokenNeedsRefresh,
+  currentAdminPrincipal,
+  currentAdminSessionGeneration,
   isSessionExpiredReply,
   refreshSession,
 } from '../helpers/adminSession';
-import { getUUID } from '../helpers/getUUID';
 
-/** Keep PICR's result conventions beside URQL's standard refresh/queue machinery. */
-export function createAdminAuthExchanges(): Exchange[] {
+/**
+ * Keep PICR's result conventions beside URQL's standard refresh/queue
+ * machinery, for the admin client of one account in one sign-in generation
+ * (#150). Once either changes, its queued and retried operations carry no
+ * token, never the next session's or another account's, and never trigger a
+ * refresh. Ownership is checked when each operation is sent.
+ */
+export function createAdminAuthExchanges(
+  generation: number,
+  principal: string,
+): Exchange[] {
   const store = getDefaultStore();
+  const owned = () =>
+    generation === currentAdminSessionGeneration() &&
+    principal === currentAdminPrincipal();
   const partiallySucceeded = new WeakSet<Operation>();
   const normalizeResults = mapExchange({
     onResult: (result) => {
-      if (getUUID()) return result;
+      if (!owned()) return result;
       const data: unknown = result.data;
       if (
         result.operation.kind === 'mutation' &&
@@ -56,21 +69,21 @@ export function createAdminAuthExchanges(): Exchange[] {
   });
   const authentication = authExchange(async (utilities) => ({
     addAuthToOperation: (operation) => {
-      if (getUUID()) return operation;
-      const token = store.get(authKeyAtom);
+      const token = owned() ? store.get(authKeyAtom) : '';
       // Replace any header left on a queued operation, including after logout.
       return utilities.appendHeaders(operation, {
         authorization: token ? `Bearer ${token}` : '',
       });
     },
     willAuthError: () =>
-      !getUUID() && !!store.get(authKeyAtom) && adminAccessTokenNeedsRefresh(),
+      owned() && !!store.get(authKeyAtom) && adminAccessTokenNeedsRefresh(),
     didAuthError: (error, operation) =>
-      !getUUID() &&
+      owned() &&
       !!store.get(authKeyAtom) &&
       !partiallySucceeded.has(operation) &&
       isAuthExpiredError(error),
     refreshAuth: async () => {
+      if (!owned()) return;
       try {
         await refreshSession(true);
       } catch (error) {

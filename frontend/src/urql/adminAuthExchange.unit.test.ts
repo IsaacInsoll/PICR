@@ -3,7 +3,12 @@ import { getDefaultStore } from 'jotai';
 import { Client, fetchExchange, gql } from 'urql';
 import { AUTH_REASON } from '@shared/auth/authErrorContract';
 import { authKeyAtom } from '../atoms/authAtom';
-import { setAdminAccessToken } from '../helpers/adminSession';
+import {
+  acceptAdminSession,
+  currentAdminPrincipal,
+  currentAdminSessionGeneration,
+  setAdminAccessToken,
+} from '../helpers/adminSession';
 import { createAdminAuthExchanges } from './adminAuthExchange';
 
 const store = getDefaultStore();
@@ -36,7 +41,13 @@ const fetchMock = vi.fn<typeof fetch>();
 const client = () =>
   new Client({
     url: 'http://localhost/graphql',
-    exchanges: [...createAdminAuthExchanges(), fetchExchange],
+    exchanges: [
+      ...createAdminAuthExchanges(
+        currentAdminSessionGeneration(),
+        currentAdminPrincipal(),
+      ),
+      fetchExchange,
+    ],
   });
 
 beforeEach(() => {
@@ -144,24 +155,31 @@ test('a definitively expired refresh session clears authentication', async () =>
     .mockResolvedValueOnce(json(rejection))
     .mockResolvedValueOnce(json({ error: 'session_expired' }, 401))
     .mockResolvedValueOnce(json(rejection));
-  const result = await client().query(me, {}).toPromise();
-  expect(result.error).toBeDefined();
+  await client().query(me, {}).toPromise();
+  // Signing out retires this client; the provider replaces it with a
+  // signed-out one, which remounts the views to the login page.
   expect(store.get(authKeyAtom)).toBe('');
+  expect(currentAdminPrincipal()).toBe('');
   expect(fetchMock).toHaveBeenCalledTimes(3);
   expect(
     new Headers(fetchMock.mock.calls[2][1]?.headers).get('authorization'),
   ).toBe('');
 });
-test('public-gallery operations bypass admin headers and refresh', async () => {
-  vi.stubGlobal('window', { location: { pathname: '/s/example/1' } });
+test('a retired sign-in sends no token and never refreshes', async () => {
+  const retired = client();
+  acceptAdminSession({
+    status: 'authenticated',
+    accessToken: expiredOnServer,
+  });
   vi.mocked(performance.now).mockReturnValue(20 * 60_000);
   fetchMock.mockResolvedValueOnce(json(rejection));
-  const result = await client().query(me, {}).toPromise();
-  expect(result.error).toBeUndefined();
+  await retired.query(me, {}).toPromise();
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(
-    new Headers(fetchMock.mock.calls[0][1]?.headers).has('authorization'),
-  ).toBe(false);
+    new Headers(fetchMock.mock.calls[0][1]?.headers).get('authorization'),
+  ).toBe('');
+  // The new sign-in's session is untouched by the retired client's result.
+  expect(store.get(authKeyAtom)).toBe(expiredOnServer);
 });
 test('concurrent operations queue behind one proactive refresh', async () => {
   vi.mocked(performance.now).mockReturnValue(20 * 60_000);

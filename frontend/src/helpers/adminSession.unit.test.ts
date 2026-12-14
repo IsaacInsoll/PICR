@@ -303,3 +303,15 @@ test('a proxy page during the retry refresh keeps the session', async () => {
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(getDefaultStore().get(authKeyAtom)).toBe(current);
 });
+
+test('a logout that finishes after a new sign-in leaves the new session alone', async () => {
+  setAdminAccessToken(token(1, 'a'));
+  const logout = Promise.withResolvers<Response>();
+  fetchMock.mockImplementationOnce(() => logout.promise);
+  const pending = logoutAdmin();
+  const replacement = token(2, 'b');
+  acceptAdminSession({ status: 'authenticated', accessToken: replacement });
+  logout.resolve(json({ success: true }));
+  await pending;
+  expect(getDefaultStore().get(authKeyAtom)).toBe(replacement);
+});

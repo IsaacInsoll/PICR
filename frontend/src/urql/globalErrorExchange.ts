@@ -9,8 +9,8 @@ import { getDefaultStore } from 'jotai';
 import { Kind, type OperationDefinitionNode } from 'graphql';
 import type { Exchange, OperationResult } from 'urql';
 import { pipe, tap } from 'wonka';
-import { getUUID } from '../helpers/getUUID';
 import { reportExpiredPublicLink } from '../atoms/publicLinkAccessAtom';
+import { isCurrentIdentity, type ClientIdentity } from './clientIdentity';
 
 const getOperationMetadata = (result: OperationResult) => {
   const definition = result.operation.query.definitions.find(
@@ -24,22 +24,30 @@ const getOperationMetadata = (result: OperationResult) => {
   };
 };
 
-export const globalErrorExchange: Exchange =
+/**
+ * App-wide reactions to a result belong to the client that sent the request,
+ * never to whatever page or session is current when the reply lands (#150). A
+ * late reply from a superseded identity (an older sign-in, or a passcode that
+ * has since changed) is ignored entirely.
+ */
+export const createGlobalErrorExchange =
+  (identity: ClientIdentity): Exchange =>
   ({ forward }) =>
   (ops$) =>
     pipe(
       forward(ops$),
       tap((result) => {
-        if (isAuthExpiredError(result.error)) {
+        if (!isCurrentIdentity(identity)) return;
+        if (identity.kind === 'admin' && isAuthExpiredError(result.error)) {
           getDefaultStore().set(authKeyAtom, '');
           return;
         }
-        if (isPublicLinkExpiredError(result.error)) {
-          const uuid = getUUID();
-          if (uuid) {
-            reportExpiredPublicLink(uuid);
-            return;
-          }
+        if (
+          identity.kind === 'link' &&
+          isPublicLinkExpiredError(result.error)
+        ) {
+          reportExpiredPublicLink(identity.uuid);
+          return;
         }
         const match = classifyGlobalUrqlError(result.error);
         if (!match) return;

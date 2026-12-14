@@ -1,6 +1,6 @@
 import { getDefaultStore } from 'jotai';
 import { adminAuthErrorCodes } from '@shared/auth/adminAuth';
-import { authKeyAtom } from '../atoms/authAtom';
+import { adminSessionGenerationAtom, authKeyAtom } from '../atoms/authAtom';
 import { withBasePath } from './baseHref';
 import { getUUID } from './getUUID';
 import type {
@@ -22,13 +22,18 @@ export class AuthRequestError extends Error {
 }
 const store = getDefaultStore();
 let refreshPromise: Promise<string> | undefined;
-// Advanced by explicit sign-in and sign-out, never by token rotation. Work
-// started under an older generation (a slow refresh, a retry) must not store,
-// clear or use credentials for the session that replaced it.
-let sessionGeneration = 0;
+// Work started under an older sign-in generation (a slow refresh, a retry, a
+// queued GraphQL operation) must not store, clear or use credentials for the
+// session that replaced it. See adminSessionGenerationAtom.
+export const currentAdminSessionGeneration = () =>
+  store.get(adminSessionGenerationAtom);
 const beginSessionGeneration = () => {
-  sessionGeneration++;
+  store.set(adminSessionGenerationAtom, (generation) => generation + 1);
   refreshPromise = undefined;
+  // The previous session's token never carries over: a client created for the
+  // new generation must not send it, even while the server logout is pending.
+  tokenTiming = undefined;
+  store.set(authKeyAtom, '');
 };
 let lastActivity = Date.now();
 export const markAdminActivity = () => {
@@ -166,10 +171,15 @@ const refreshedAccessToken = (result: unknown): string => {
   throw new AuthRequestError('unexpected_response');
 };
 
-// Only the account identity keys the GraphQL cache; token rotation preserves it.
+// The account a token belongs to. With the sign-in generation it identifies the
+// admin GraphQL client; token rotation for the same account preserves it.
 export function adminSessionPrincipal(token: string): string {
   return tokenTiming?.token === token ? tokenTiming.principal : '';
 }
+
+/** The account of the current access token, or '' when signed out. */
+export const currentAdminPrincipal = () =>
+  adminSessionPrincipal(store.get(authKeyAtom));
 
 export const acceptAdminSession = (result: AdminAuthResult) => {
   if (result.status !== 'authenticated') return;
@@ -182,7 +192,7 @@ export async function refreshSession(force = false): Promise<string> {
   const token = store.get(authKeyAtom);
   if (!force && !adminAccessTokenNeedsRefresh()) return token;
   if (refreshPromise) return refreshPromise;
-  const generation = sessionGeneration;
+  const generation = currentAdminSessionGeneration();
   const refresh = async () => {
     // Cross-tab Web Locks serializes cookie rotation. Each tab obtains its own fresh access token.
     try {
@@ -205,14 +215,17 @@ export async function refreshSession(force = false): Promise<string> {
         result = await request();
       }
       // Signed in or out meanwhile: this result belongs to the old session.
-      if (generation !== sessionGeneration)
+      if (generation !== currentAdminSessionGeneration())
         throw new AuthRequestError('session_changed');
       const accessToken = refreshedAccessToken(result);
       setAdminAccessToken(accessToken);
       return accessToken;
     } catch (error) {
       // Only PICR's own expiry reply ends the session; see isSessionExpiredReply.
-      if (generation === sessionGeneration && isSessionExpiredReply(error))
+      if (
+        generation === currentAdminSessionGeneration() &&
+        isSessionExpiredReply(error)
+      )
         store.set(authKeyAtom, '');
       throw error;
     }
@@ -229,6 +242,17 @@ export async function refreshSession(force = false): Promise<string> {
   refreshPromise = pending;
   return pending;
 }
+
+let restored: Promise<void> | undefined;
+/**
+ * Restores the admin session once per page load, on the first visit to the
+ * admin side. Gallery pages never call it: a reverse proxy may guard the admin
+ * routes, and a gallery visitor must not trigger its login prompt (#150).
+ */
+export const ensureAdminSessionRestored = (): Promise<void> => {
+  restored ??= restoreAdminSession();
+  return restored;
+};
 
 export async function restoreAdminSession(): Promise<void> {
   if (getUUID()) return;
@@ -258,7 +282,7 @@ export async function authenticatedRequest<T>(
   path: string,
   body: object = {},
 ): Promise<T> {
-  const generation = sessionGeneration;
+  const generation = currentAdminSessionGeneration();
   const token = await refreshSession();
   const principal = adminSessionPrincipal(token);
   try {
@@ -267,7 +291,7 @@ export async function authenticatedRequest<T>(
     if (!isSessionExpiredReply(error) || !principal) throw error;
     const refreshed = await refreshSession(true);
     if (
-      generation !== sessionGeneration ||
+      generation !== currentAdminSessionGeneration() ||
       adminSessionPrincipal(refreshed) !== principal
     )
       throw error;
@@ -277,6 +301,9 @@ export async function authenticatedRequest<T>(
 
 export async function logoutAdmin(): Promise<void> {
   beginSessionGeneration();
+  const generation = currentAdminSessionGeneration();
   await authRequest('logout');
-  store.set(authKeyAtom, '');
+  // A sign-in completed while the logout was pending is a newer session.
+  if (generation === currentAdminSessionGeneration())
+    store.set(authKeyAtom, '');
 }
