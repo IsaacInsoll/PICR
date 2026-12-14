@@ -1292,6 +1292,18 @@ refresh uses its issued lifetime (`exp - iat`) and `performance.now()` from
 receipt, not the browser's wall clock. The auth exchange queues GraphQL work;
 `refreshSession` still coordinates HTTP settings calls and browser tabs.
 
+Only PICR's own expiry reply ends a session: a JSON `401` whose `error` is
+`session_expired`, or a refresh reply of `{ "status": "anonymous" }`
+(`isSessionExpiredReply` in `helpers/adminSession.ts`). A reverse proxy or
+login gateway in front of `/admin` can answer with an HTML login page, a
+generic 401/403, unfamiliar JSON or a cross-origin redirect (which `fetch`
+reports as a network error). Those become `unexpected_response` or
+`network_error`, keep the session and are never retried. A refresh reply must
+also carry an `accessToken` that `parseAccessToken` accepts (three parts, an
+integer `userId`, numeric `iat` < `exp`); anything else is unexpected, not
+expiry, and keeps the current session. This is a structural check only: the
+server verifies signatures.
+
 Refresh responses must be bound to the local login/logout generation, not just
 the user ID in the returned token. A delayed refresh can otherwise overwrite a
 new login and make a stale REST operation pass its account-identity check.

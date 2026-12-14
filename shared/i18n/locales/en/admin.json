@@ -839,6 +839,7 @@
       "enrollment_required": "This server requires two-factor authentication; it cannot be disabled.",
       "session_expired": "Your session has expired. Sign in again.",
       "network_error": "Unable to reach PICR. Check your connection and try again.",
+      "unexpected_response": "Couldn't reach PICR's admin service. Reload, or check your proxy.",
       "server_error": "PICR could not complete this request. Try again or contact the server operator."
     }
   },

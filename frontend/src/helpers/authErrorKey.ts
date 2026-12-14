@@ -22,6 +22,8 @@ export const authErrorKey = (error: unknown) => {
       return 'security.error.session_expired';
     case 'network_error':
       return 'security.error.network_error';
+    case 'unexpected_response':
+      return 'security.error.unexpected_response';
     case 'invalid_request':
     case 'refresh_in_progress':
     case 'server_error':

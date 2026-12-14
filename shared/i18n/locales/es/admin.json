@@ -839,6 +839,7 @@
       "enrollment_required": "Este servidor exige 2FA; no se puede desactivar.",
       "session_expired": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
       "network_error": "No se puede contactar con PICR. Comprueba tu conexión e inténtalo de nuevo.",
+      "unexpected_response": "No se pudo contactar con el servicio de administración de PICR. Recarga la página o revisa tu proxy.",
       "server_error": "PICR no pudo completar la solicitud. Inténtalo de nuevo o contacta con el operador."
     }
   },

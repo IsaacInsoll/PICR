@@ -30,9 +30,16 @@ export const getLoadedEntryHash = (): string | null => {
 // Fetches the currently-deployed index.html (cache-busted) and returns its entry
 // hash, or null on any failure (offline, 5xx, parse miss) so callers can skip
 // this round rather than acting on bad data.
+//
+// It requests the static file itself, never `/`: gallery visitors run this
+// too, and `/` belongs to the admin side (#150), which a reverse proxy may
+// guard with a password prompt or a login page.
+export const deployedIndexUrl = (now = Date.now()) =>
+  `${withBasePath('index.html')}?_versionCheck=${now}`;
+
 export const fetchDeployedEntryHash = async (): Promise<string | null> => {
   try {
-    const url = `${withBasePath('/')}?_versionCheck=${Date.now()}`;
+    const url = deployedIndexUrl();
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) return null;
     return parseEntryHash(await res.text());

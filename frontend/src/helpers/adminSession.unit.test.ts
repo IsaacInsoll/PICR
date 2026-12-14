@@ -33,7 +33,7 @@ test('non-JSON proxy errors become typed errors and do not reject startup restor
     new Response('<html>Bad gateway</html>', { status: 502 }),
   );
   await expect(authRequest('security')).rejects.toMatchObject({
-    code: 'server_error',
+    code: 'unexpected_response',
     status: 502,
   });
   fetchMock.mockResolvedValueOnce(
@@ -129,7 +129,7 @@ test.each([
   ],
 ])('%s is never retried', async (_name, reply) => {
   setAdminAccessToken(token(1, 'signed-in'));
-  fetchMock.mockImplementationOnce(reply);
+  fetchMock.mockImplementationOnce(async () => reply());
   await expect(authenticatedRequest('change')).rejects.toBeInstanceOf(
     AuthRequestError,
   );
@@ -189,4 +189,117 @@ test('logging out while a refresh is pending: a late success does not sign back 
   await expect(request).rejects.toBeInstanceOf(AuthRequestError);
   expect(getDefaultStore().get(authKeyAtom)).toBe('');
   expect(callsTo('api/auth/change')).toBe(1);
+});
+
+// Only PICR's own expiry reply ends a session. Everything below is what a
+// reverse proxy, login gateway or broken network can send instead (#150).
+const notPicr: [string, () => Response | Promise<Response>][] = [
+  [
+    'an HTML 401 from a proxy',
+    () =>
+      new Response('<html>Authorization required</html>', {
+        status: 401,
+        headers: { 'content-type': 'text/html' },
+      }),
+  ],
+  [
+    'an HTML 200 login page',
+    () =>
+      new Response('<html>Sign in</html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      }),
+  ],
+  [
+    'malformed JSON',
+    () =>
+      new Response('{"accessToken":', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+  ],
+  ['an unfamiliar JSON 401', () => json({ error: 'unauthorized' }, 401)],
+  ['a JSON 401 without an error code', () => json({ message: 'no' }, 401)],
+  ['a generic 403', () => json({ error: 'forbidden' }, 403)],
+  [
+    'session_expired without JSON content type',
+    () => new Response('{"error":"session_expired"}', { status: 401 }),
+  ],
+  [
+    'a network failure or cross-origin gateway redirect',
+    () => Promise.reject(new TypeError('Failed to fetch')),
+  ],
+];
+
+// A refresh reply must also have PICR's refresh shape.
+const notPicrRefresh: typeof notPicr = [
+  ...notPicr,
+  ['a successful reply of the wrong shape', () => json({ ok: true })],
+  ['an empty access token', () => json({ accessToken: '' })],
+  [
+    'a token that is not a PICR access token',
+    () => json({ accessToken: 'proxy-token-not-a-jwt' }),
+  ],
+  [
+    'a token without an account',
+    () =>
+      json({
+        accessToken: `${btoa('{}')}.${btoa('{"iat":1,"exp":2}')}.sig`,
+      }),
+  ],
+];
+
+test.each(notPicrRefresh)(
+  'a refresh answered by %s keeps the session',
+  async (_name, reply) => {
+    const current = token(1, 'current');
+    setAdminAccessToken(current);
+    fetchMock.mockImplementationOnce(async () => reply());
+    await expect(restoreAdminSession()).resolves.toBeUndefined();
+    expect(getDefaultStore().get(authKeyAtom)).toBe(current);
+  },
+);
+
+test.each(notPicr)(
+  'a request answered by %s is surfaced without a retry and keeps the session',
+  async (_name, reply) => {
+    const current = token(1, 'current');
+    setAdminAccessToken(current);
+    fetchMock.mockImplementationOnce(async () => reply());
+    const failure = await authenticatedRequest('security').catch(
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(AuthRequestError);
+    expect((failure as AuthRequestError).code).not.toBe('session_expired');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(getDefaultStore().get(authKeyAtom)).toBe(current);
+  },
+);
+
+test.each([
+  ['PICR rejecting the refresh', () => json({ error: 'session_expired' }, 401)],
+  ['PICR reporting no session', () => json({ status: 'anonymous' })],
+])('%s ends the session', async (_name, reply) => {
+  setAdminAccessToken(token(1, 'current'));
+  fetchMock.mockImplementationOnce(async () => reply());
+  await expect(restoreAdminSession()).resolves.toBeUndefined();
+  expect(getDefaultStore().get(authKeyAtom)).toBe('');
+});
+
+test('a proxy page during the retry refresh keeps the session', async () => {
+  const current = token(1, 'current');
+  setAdminAccessToken(current);
+  fetchMock
+    .mockResolvedValueOnce(json({ error: 'session_expired' }, 401))
+    .mockResolvedValueOnce(
+      new Response('<html>Sign in</html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      }),
+    );
+  await expect(authenticatedRequest('security')).rejects.toBeInstanceOf(
+    AuthRequestError,
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(getDefaultStore().get(authKeyAtom)).toBe(current);
 });

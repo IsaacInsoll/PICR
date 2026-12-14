@@ -8,7 +8,7 @@ import { getDefaultStore } from 'jotai';
 import { authKeyAtom } from '../atoms/authAtom';
 import {
   adminAccessTokenNeedsRefresh,
-  AuthRequestError,
+  isSessionExpiredReply,
   refreshSession,
 } from '../helpers/adminSession';
 import { getUUID } from '../helpers/getUUID';
@@ -76,8 +76,9 @@ export function createAdminAuthExchanges(): Exchange[] {
       } catch (error) {
         // A rejected refresh has already cleared the session. Let the queued
         // operation finish once unauthenticated so normal logout handling runs.
-        if (!(error instanceof AuthRequestError) || error.status !== 401)
-          throw error;
+        // Any other failure (a proxy page, an unexpected reply, the network)
+        // fails the queued operations as a network error and keeps the session.
+        if (!isSessionExpiredReply(error)) throw error;
       }
     },
   }));
