@@ -16,7 +16,11 @@ The app connects to your own PICR server; it is not a hosted PICR account.
 
 ## Prepare an account
 
-The app requires an enabled PICR administrator account and a reachable server running a version that supports browser-based app sign-in. Update the server and mobile app together; older app versions cannot sign in after the server upgrade. Usernames such as `admin` are supported; an email-address username is not required.
+The app requires an enabled PICR administrator account and a reachable server running a version that supports browser-based app sign-in. Update the server and mobile app together; older app versions cannot sign in after the server upgrade.
+
+PICR 1.9 moved all administrator access under `/admin`. App versions released before it cannot sign in to PICR 1.9 or later, and the app update released with PICR 1.9 requires PICR 1.9 or later. Update the server first, then the app.
+
+If you [protect the admin area](/PICR/operations/protect-admin/) with your reverse proxy, use an IP allowlist or a VPN: the app cannot answer a proxy password prompt or a login gateway. Usernames such as `admin` are supported; an email-address username is not required.
 
 The account's home folder controls which galleries and events it can access. Use a root-scoped account for the whole library or a narrower account for a particular photographer or business area.
 

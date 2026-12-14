@@ -99,7 +99,7 @@ complete. Check the failing request and server logs before changing proxy limits
    PICR's direct address on your local network and compare the result.
 2. In browser developer tools, open **Network**, reproduce once, and inspect the
    failed request. Record its URL path, HTTP status, response `Content-Type`, and
-   elapsed time. Note whether it is `/graphql` (`GenerateZip`), task polling,
+   elapsed time. Note whether it is `/graphql` or, from the admin interface, `/admin/graphql` (`GenerateZip`), task polling,
    `/zip/...`, or an individual `/image/.../raw/...` download.
 3. If a 50 MB original downloads as only a few KB, inspect that small file as
    text. It may contain an HTML error page rather than RAW bytes; its size alone

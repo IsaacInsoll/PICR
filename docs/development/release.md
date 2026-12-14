@@ -90,6 +90,45 @@ Do not manually create normal Docker/backend release tags or GitHub releases. If
 the release verification guard fails, fix the tag/version mismatch before
 publishing a GitHub release.
 
+### Admin-area proxy re-test
+
+Since 1.9 (#150), the customer page
+`docs/src/content/docs/operations/protect-admin.md` tells administrators they can
+protect PICR's admin area with one reverse-proxy rule for `/admin` and
+`/admin/`. Repeat the proxy test before releasing any change to admin routing,
+the admin credential header, the sign-in or refresh flow, the GraphQL
+endpoints, or which pages make requests under `/admin`. The automated suites
+(`tests/api/18-admin-namespace.test.ts`, `tests/api/adminRouting.unit.test.ts`,
+`tests/e2e/admin-namespace.smoke.spec.ts`) check PICR's side but not real
+proxies.
+
+Build the release candidate image, then run it behind each proxy in the page's
+"Tested recipes" section (Caddy, nginx, Traefik, Nginx Proxy Manager, Authelia
+behind Caddy), with both a password rule and an IP allowlist, and once under a
+path prefix. Check:
+
+1. **No bypass.** With valid PICR credentials but no proxy credentials (or from
+   a refused address), send raw requests: the PICR app pages, admin GraphQL,
+   sign-in and refresh, including path variants (case, `%61dmin`, `%2F`, `//`,
+   `..`, `./`, `;x`, `%2e%2e`). None may return admin data. Send paths raw (for
+   example Python's `http.client`); `curl` and browsers normalise them first.
+2. **Public paths stay public.** A gallery, gallery GraphQL by POST and GET,
+   image and ZIP URLs and `/api/media-changed` reach PICR with no prompt.
+3. **Allowed admins work.** In a browser with proxy credentials, sign in, force
+   a token refresh (fast-forward the clock past 15 minutes), and keep browsing.
+4. **Visitors never touch `/admin`.** A gallery and the not-found page, left
+   open past a version check and a token lifetime, make no request under
+   `/admin`.
+5. **Gateway expiry.** With Authelia, delete its session cookie while an admin
+   page is open: PICR keeps its session, and a reload goes through the gateway
+   and returns to the same page.
+
+Update the tested versions on the customer page. The 1.9 run is how two
+non-obvious requirements were found: admin GraphQL must use POST (Authelia's
+4 KB header buffer rejected GET queries with HTTP 431, because Caddy's
+`forward_auth` copies the URL), and Nginx Proxy Manager needs the access rule in
+a custom `/admin` location, not on the host.
+
 ### Emergency manual fallback
 
 Use this only when `npm run release` cannot create the GitHub release because

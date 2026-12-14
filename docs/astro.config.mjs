@@ -87,6 +87,10 @@ export default defineConfig({
               label: 'Account security and 2FA',
             },
             {
+              slug: 'operations/protect-admin',
+              label: 'Protect the admin area',
+            },
+            {
               slug: 'operations/scanning',
               label: 'Scan your media library',
             },
