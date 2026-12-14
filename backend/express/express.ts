@@ -1,7 +1,13 @@
 import express from 'express';
 import { registerAdminAuthRoutes } from './adminAuth.js';
 import compression from 'compression';
-import { gqlServer } from '../graphql/gqlServer.js';
+import {
+  adminGqlServer,
+  adminGraphqlGate,
+  gqlServer,
+  noStore,
+  publicGraphqlGate,
+} from '../graphql/gqlServer.js';
 import { imageRequest } from './imageRequest.js';
 import { zipRequest } from './zipRequest.js';
 import { picrTemplate } from './picrTemplate.js';
@@ -15,9 +21,13 @@ import { securityHeaders } from './securityHeaders.js';
 export const expressServer = () => {
   const exp = express();
   exp.set('trust proxy', 1);
+  // #150: only the exact lowercase `/admin` is the admin area, so a proxy rule
+  // for `/admin` covers everything that reaches admin code.
+  exp.set('case sensitive routing', true);
   exp.use(securityHeaders);
   exp.use(compression());
-  const router = express.Router();
+  const router = express.Router({ caseSensitive: true });
+  const basePrefix = getBasePrefix();
   const readyz = createReadyz();
 
   const publicDir = resolvePublicDir();
@@ -29,22 +39,27 @@ export const expressServer = () => {
   router.get('/healthz', healthz);
   router.get('/readyz', readyz);
   registerMediaChangedRoute(router);
+  // A real redirect, so a reverse proxy sees the request for `/admin`.
+  router.get('/', (_req, res) => res.redirect(302, `${basePrefix}/admin`));
   registerAdminAuthRoutes(router);
-  router.all('/graphql', (req, res, next) => {
+  router.all('/admin/graphql', noStore, adminGraphqlGate, (req, res, next) => {
+    res.on('finish', () => drainOnViewScanRequests(req));
+    return adminGqlServer(req, res, next);
+  });
+  router.all('/graphql', noStore, publicGraphqlGate, (req, res, next) => {
     res.on('finish', () => drainOnViewScanRequests(req));
     return gqlServer(req, res, next);
   });
+  // Unknown API paths, including the pre-1.9 `/api/auth/*`, are JSON 404s.
+  router.use(['/admin/api', '/api'], noStore, (_req, res) =>
+    res.status(404).json({ error: 'Not found' }),
+  );
   router.use(express.static(publicDir, { index: false }));
   router.get('/image/:id/:size/:hash/:filename', imageRequest); //filename is ignored but nice for users to see a 'nice' name
   router.get('/zip/:folderId/:hash/:filename', zipRequest); //filename is ignored but nice for users to see a 'nice' name
-  router.use('/api', (_req, res) =>
-    res.status(404).json({ error: 'Not found' }),
-  );
-  // exp.get('/debug',debug);
   //catch all other URLS and return the front end template
   router.use(picrTemplate);
 
-  const basePrefix = getBasePrefix();
   if (basePrefix) {
     exp.use(basePrefix, router);
   } else {
@@ -53,10 +68,3 @@ export const expressServer = () => {
 
   return exp;
 };
-
-// const debug=async (
-//   req: Request,
-//   res: Response) =>{
-//   console.log(req.headers);
-//   res.send(JSON.stringify(req.headers));
-// };

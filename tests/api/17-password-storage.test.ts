@@ -101,13 +101,13 @@ async function post(
   body: object = {},
   authorization?: string,
 ): Promise<Response> {
-  return fetch(`${testUrl}api/auth/${path}`, {
+  return fetch(`${testUrl}admin/api/auth/${path}`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       'x-picr-auth': '1',
       'x-picr-client': 'native',
-      ...(authorization ? { authorization } : {}),
+      ...(authorization ? { 'picr-authorization': authorization } : {}),
     },
     body: JSON.stringify(body),
   });

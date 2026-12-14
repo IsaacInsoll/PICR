@@ -113,14 +113,17 @@ const graphqlForReadinessCheck = async <T>(
   query: string,
   variables: Record<string, unknown>,
 ): Promise<T> => {
-  const response = await fetch(testUrl + 'graphql', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
+  const response = await fetch(
+    testUrl + (token ? 'admin/graphql' : 'graphql'),
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { 'picr-authorization': `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ query, variables }),
     },
-    body: JSON.stringify({ query, variables }),
-  });
+  );
   if (!response.ok) {
     throw new Error(`GraphQL readiness HTTP ${response.status}`);
   }

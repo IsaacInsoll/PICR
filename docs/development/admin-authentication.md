@@ -1,16 +1,19 @@
 # Administrator authentication
 
-Admin web authentication uses JSON POST endpoints under `/api/auth/`. The
+Admin web authentication uses JSON POST endpoints under `/admin/api/auth/`. The
 handwritten HTTP contract is `shared/auth/adminAuth.ts`. Public links keep their
-UUID/passcode flow. GraphQL remains bearer-authenticated and does not consume the
-refresh cookie. Media URLs retain the existing content-hash access model.
+UUID/passcode flow on `/graphql`. Admin GraphQL is `/admin/graphql`, takes the
+access token as `PICR-Authorization: Bearer <token>` and does not consume the
+refresh cookie. Since 1.9 (#150) every admin route lives under `/admin` and the
+token never uses `Authorization`, so a reverse proxy can guard `/admin` with its
+own authentication, including Basic Auth. Media URLs retain the existing content-hash access model.
 
 All auth POSTs require JSON and `x-picr-auth: 1`. Browser Origin headers must match
 the effective request origin or `BASE_URL`; no CORS is enabled. Rejections log
 the received, effective, and configured origins. Express applies the same
 proxy-aware IP selection to REST and GraphQL authentication. Reverse proxies
 must overwrite client-supplied forwarding headers. Refresh cookies are HttpOnly, SameSite=Strict,
-Secure for HTTPS, and scoped to the deployment's `/api/auth` path. Local Vite
+Secure for HTTPS, and scoped to the deployment's `/admin/api/auth` path. Local Vite
 proxies rewrite the Origin to the configured backend; the production backend
 override allows sign-in/session operations and security-status reads, but blocks
 enrollment and security-setting writes.
@@ -66,9 +69,10 @@ from receipt, avoiding repeated refreshes when a browser's wall clock is fast.
 Cookie rotation, cross-tab Web Locks and HTTP settings requests remain in
 `adminSession.ts`; native token storage lives in the app's `useLoginDetails.ts`.
 
-The web keys its GraphQL client by account identity, not access-token value.
-Normal token rotation preserves cache and component state; a different account
-gets a fresh cache. A rejected token (including a bootstrap `me: null`) gets one
+The web keys its admin GraphQL client by sign-in generation and account, not
+access-token value, and gives each share link its own client (see
+`frontend/AGENTS.md`). Normal token rotation preserves cache and component
+state; a new sign-in or a different account gets a fresh cache. A rejected token (including a bootstrap `me: null`) gets one
 forced refresh and retry to recover from browser clock skew. Partially successful
 mutations are never replayed. Authentication endpoint responses are normalized
 into typed errors even when a proxy returns HTML.
@@ -90,7 +94,8 @@ to a version without 2FA restores its password-only authentication behavior.
 
 ## Native browser sign-in
 
-The companion app opens `/app-sign-in` in the system authentication browser.
+The companion app opens `/admin/app-sign-in` in the system authentication
+browser.
 The page reuses the web login, TOTP/recovery and required-enrollment screens.
 After a fresh login it connects the app immediately; required enrollment waits
 until recovery codes have been saved and the user chooses Done. Only an explicit

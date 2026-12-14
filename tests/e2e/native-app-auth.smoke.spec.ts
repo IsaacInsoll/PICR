@@ -13,10 +13,10 @@ const authorizationRequest = () => {
     code_challenge_method: 'S256',
     state,
   });
-  return { path: `/app-sign-in?${params}`, verifier, state };
+  return { path: `/admin/app-sign-in?${params}`, verifier, state };
 };
 async function browserLogin(page: Page) {
-  const response = await page.request.post('/api/auth/login', {
+  const response = await page.request.post('/admin/api/auth/login', {
     headers,
     data: defaultCredentials,
   });
@@ -38,7 +38,7 @@ async function fillLogin(page: Page) {
 function countAuthorizations(page: Page) {
   let requests = 0;
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname === '/api/auth/native/authorize')
+    if (new URL(request.url()).pathname === '/admin/api/auth/native/authorize')
       requests += 1;
   });
   return () => requests;
@@ -53,7 +53,7 @@ async function finishHandoff(
   expect(callback.protocol).toBe('picr:');
   expect(callback.searchParams.get('state')).toBe(request.state);
   expect([...callback.searchParams.keys()].sort()).toEqual(['code', 'state']);
-  const token = await page.request.post('/api/auth/native/token', {
+  const token = await page.request.post('/admin/api/auth/native/token', {
     headers: { ...headers, 'x-picr-client': 'native' },
     data: {
       code: callback.searchParams.get('code'),
@@ -64,7 +64,7 @@ async function finishHandoff(
   expect(token.status()).toBe(200);
   const session: { refreshToken: string } = await token.json();
   expect(session.refreshToken).toBeTruthy();
-  await page.request.post('/api/auth/logout', {
+  await page.request.post('/admin/api/auth/logout', {
     headers: { ...headers, 'x-picr-client': 'native' },
     data: { refreshToken: session.refreshToken },
   });
@@ -91,10 +91,16 @@ test('a reused browser session shows the account avatar and server address', asy
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const session = await browserLogin(page);
-  const accountResponse = await page.request.post('/api/auth/native/account', {
-    headers: { ...headers, authorization: `Bearer ${session.accessToken}` },
-    data: {},
-  });
+  const accountResponse = await page.request.post(
+    '/admin/api/auth/native/account',
+    {
+      headers: {
+        ...headers,
+        'picr-authorization': `Bearer ${session.accessToken}`,
+      },
+      data: {},
+    },
+  );
   const account: NativeAccount = await accountResponse.json();
   expect(Object.keys(account).sort()).toEqual(['gravatar', 'name', 'username']);
   const request = authorizationRequest();
@@ -156,12 +162,12 @@ test('a fresh two-factor login connects only after verification succeeds', async
 }) => {
   const session = await browserLogin(page);
   await context.clearCookies();
-  await page.route('**/api/auth/login', (route) =>
+  await page.route('**/admin/api/auth/login', (route) =>
     route.fulfill({
       json: { status: 'second_factor_required', challenge: 'test-challenge' },
     }),
   );
-  await page.route('**/api/auth/verify', (route) =>
+  await page.route('**/admin/api/auth/verify', (route) =>
     route.fulfill({ json: session }),
   );
   const request = authorizationRequest();
@@ -185,17 +191,17 @@ test('required enrollment waits for recovery codes to be saved before returning 
 }) => {
   const session = await browserLogin(page);
   await context.clearCookies();
-  await page.route('**/api/auth/login', (route) =>
+  await page.route('**/admin/api/auth/login', (route) =>
     route.fulfill({
       json: { status: 'enrollment_required', challenge: 'test-enrollment' },
     }),
   );
-  await page.route('**/api/auth/setup', (route) =>
+  await page.route('**/admin/api/auth/setup', (route) =>
     route.fulfill({
       json: { secret: 'JBSWY3DPEHPK3PXP', qrCode: 'logo192.png' },
     }),
   );
-  await page.route('**/api/auth/confirm', (route) =>
+  await page.route('**/admin/api/auth/confirm', (route) =>
     route.fulfill({
       json: { ...session, recoveryCodes: ['test-recovery-code'] },
     }),
@@ -229,7 +235,7 @@ test('required enrollment waits for recovery codes to be saved before returning 
 test('invalid app authorization links cannot solicit credentials or redirect', async ({
   page,
 }) => {
-  await page.goto('/app-sign-in?redirect_uri=https://attacker.example/');
+  await page.goto('/admin/app-sign-in?redirect_uri=https://attacker.example/');
   await expect(page.getByRole('alert')).toContainText(
     'This sign-in link is invalid or incomplete',
   );

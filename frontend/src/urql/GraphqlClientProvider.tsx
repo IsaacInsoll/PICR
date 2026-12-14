@@ -11,7 +11,7 @@ import {
   adminSessionPrincipal,
   ensureAdminSessionRestored,
 } from '../helpers/adminSession';
-import { getUUID } from '../helpers/getUUID';
+import { pageSide } from '../helpers/pageSide';
 import { publicLinkPasscodeVersionsAtom } from '../helpers/publicLinkPasscode';
 import { createClient } from '../urqlClient';
 import { clientKey, supersedes, type ClientIdentity } from './clientIdentity';
@@ -40,13 +40,17 @@ export const clientForIdentity = (
   return entry.client;
 };
 
+/** The key `children` receives on a page with no identity. */
+export const noClientKey = 'none';
+
 /** Test helper. */
 export const resetGraphqlClients = () => clients.clear();
 
 /**
  * Provides the client for the current page's identity: the share link's on
- * `/s/<uuid>/...`, otherwise the admin's current sign-in. `children` receives
- * the client key; keying the GraphQL views by it remounts them when the
+ * `/s/<uuid>/...`, the admin's current sign-in under `/admin`, and none
+ * elsewhere (the not-found page). `children` receives the client key, or
+ * `noClientKey`; keying the GraphQL views by it remounts them when the
  * identity changes, so no component keeps results from another identity.
  * Don't key REST-only screens that host a sign-in (`NativeSignIn`): signing in
  * changes the key, and they must keep their state across it.
@@ -63,7 +67,7 @@ export const GraphqlClientProvider = ({
   fallback: ReactNode;
 }) => {
   useLocation(); // Re-render on navigation: the identity follows the URL.
-  const uuid = getUUID();
+  const side = pageSide();
   const generation = useAtomValue(adminSessionGenerationAtom);
   // Re-renders on every token rotation, but the principal (and so the client)
   // only changes when the account does.
@@ -71,7 +75,7 @@ export const GraphqlClientProvider = ({
   const passcodeVersions = useAtomValue(publicLinkPasscodeVersionsAtom);
   const sessionKey = useSessionKey();
   const [adminRestored, setAdminRestored] = useState(false);
-  const onAdminSide = !uuid;
+  const onAdminSide = side.kind === 'admin';
 
   useEffect(() => {
     if (!onAdminSide || adminRestored) return;
@@ -84,11 +88,17 @@ export const GraphqlClientProvider = ({
     };
   }, [onAdminSide, adminRestored]);
 
+  if (side.kind === 'none') return children(noClientKey);
   if (onAdminSide && !adminRestored) return fallback;
 
-  const identity: ClientIdentity = uuid
-    ? { kind: 'link', uuid, passcodeVersion: passcodeVersions[uuid] ?? 0 }
-    : { kind: 'admin', generation, principal };
+  const identity: ClientIdentity =
+    side.kind === 'link'
+      ? {
+          kind: 'link',
+          uuid: side.uuid,
+          passcodeVersion: passcodeVersions[side.uuid] ?? 0,
+        }
+      : { kind: 'admin', generation, principal };
   const client = clientForIdentity(identity, sessionKey);
   const key = clientKey(identity);
 

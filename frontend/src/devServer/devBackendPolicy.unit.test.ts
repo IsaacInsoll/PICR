@@ -16,7 +16,7 @@ describe('dev auth request policy', () => {
     (base) => {
       for (const name of ['login', 'verify', 'refresh', 'logout', 'security']) {
         expect(
-          devAuthRequestPolicy('POST', `${base}/api/auth/${name}`, base),
+          devAuthRequestPolicy('POST', `${base}/admin/api/auth/${name}`, base),
         ).toBe('allow');
       }
     },
@@ -38,33 +38,52 @@ describe('dev auth request policy', () => {
         '',
       ]) {
         expect(
-          devAuthRequestPolicy('POST', `${base}/api/auth/${name}`, base),
+          devAuthRequestPolicy('POST', `${base}/admin/API/auth/${name}`, base),
+        ).toBe('block');
+        expect(
+          devAuthRequestPolicy('POST', `${base}/admin/api/auth/${name}`, base),
         ).toBe('block');
       }
-      expect(devAuthRequestPolicy('POST', `${base}/api/auth`, base)).toBe(
-        'block',
-      );
+      for (const path of [
+        '/admin/api/auth',
+        '/admin/api',
+        '/admin/api/other',
+      ]) {
+        expect(devAuthRequestPolicy('POST', `${base}${path}`, base)).toBe(
+          'block',
+        );
+      }
     },
   );
 
   test('blocks every method except POST, even on allowed routes', () => {
     for (const method of ['GET', 'PUT', 'DELETE', 'PATCH', undefined]) {
-      expect(devAuthRequestPolicy(method, '/api/auth/login', '')).toBe('block');
+      expect(devAuthRequestPolicy(method, '/admin/api/auth/login', '')).toBe(
+        'block',
+      );
     }
   });
 
   test('leaves other paths alone', () => {
-    for (const path of ['/graphql', '/image/1/sm/abc/x.jpg', '/admin', '/']) {
+    for (const path of [
+      '/graphql',
+      '/image/1/sm/abc/x.jpg',
+      '/admin',
+      '/admin/apix',
+      '/',
+      // The pre-1.9 routes: the dev server no longer forwards them.
+      '/api/auth/login',
+    ]) {
       expect(devAuthRequestPolicy('POST', path, '')).toBe('not_auth');
     }
   });
 
   test('checks unprefixed auth requests when a base path is set', () => {
-    // The dev proxy forwards both `/api/auth` and `<base>/api/auth`.
-    expect(devAuthRequestPolicy('POST', '/api/auth/change', '/picr')).toBe(
-      'block',
-    );
-    expect(devAuthRequestPolicy('POST', '/api/auth/login', '/picr')).toBe(
+    // The dev proxy forwards both `/admin/api/auth` and `<base>/admin/api/auth`.
+    expect(
+      devAuthRequestPolicy('POST', '/admin/api/auth/change', '/picr'),
+    ).toBe('block');
+    expect(devAuthRequestPolicy('POST', '/admin/api/auth/login', '/picr')).toBe(
       'allow',
     );
   });
@@ -72,9 +91,14 @@ describe('dev auth request policy', () => {
 
 describe('dev GraphQL policy', () => {
   test('guards the GraphQL path with and without the base path', () => {
-    expect([...devGraphqlPaths('')]).toEqual(['/graphql']);
-    expect([...devGraphqlPaths('/picr')]).toEqual([
+    expect([...devGraphqlPaths('')].sort()).toEqual([
+      '/admin/graphql',
       '/graphql',
+    ]);
+    expect([...devGraphqlPaths('/picr')].sort()).toEqual([
+      '/admin/graphql',
+      '/graphql',
+      '/picr/admin/graphql',
       '/picr/graphql',
     ]);
   });
@@ -137,12 +161,14 @@ describe('dev GraphQL policy', () => {
 });
 
 test('strips only a whole base-path segment', () => {
-  expect(stripBasePrefix('/picr/api/auth/login', '/picr')).toBe(
-    '/api/auth/login',
+  expect(stripBasePrefix('/picr/admin/api/auth/login', '/picr')).toBe(
+    '/admin/api/auth/login',
   );
   expect(stripBasePrefix('/picr', '/picr')).toBe('/');
-  expect(stripBasePrefix('/picrx/api/auth/login', '/picr')).toBe(
-    '/picrx/api/auth/login',
+  expect(stripBasePrefix('/picrx/admin/api/auth/login', '/picr')).toBe(
+    '/picrx/admin/api/auth/login',
   );
-  expect(stripBasePrefix('/api/auth/login', '')).toBe('/api/auth/login');
+  expect(stripBasePrefix('/admin/api/auth/login', '')).toBe(
+    '/admin/api/auth/login',
+  );
 });

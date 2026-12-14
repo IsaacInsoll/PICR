@@ -1,8 +1,11 @@
 import { getDefaultStore } from 'jotai';
-import { adminAuthErrorCodes } from '@shared/auth/adminAuth';
+import {
+  adminAuthErrorCodes,
+  adminCredentialHeader,
+} from '@shared/auth/adminAuth';
 import { adminSessionGenerationAtom, authKeyAtom } from '../atoms/authAtom';
 import { withBasePath } from './baseHref';
-import { getUUID } from './getUUID';
+import { onAdminPage } from './pageSide';
 import type {
   AdminAuthErrorCode,
   AdminAuthResult,
@@ -127,13 +130,14 @@ export async function authRequest<T>(
 ): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(withBasePath(`api/auth/${path}`), {
+    response = await fetch(withBasePath(`admin/api/auth/${path}`), {
       method: 'POST',
       credentials: 'same-origin',
       headers: {
         'content-type': 'application/json',
         'x-picr-auth': '1',
-        ...(authorization ? { authorization } : {}),
+        // Not `Authorization`: a reverse proxy's credentials stay untouched.
+        ...(authorization ? { [adminCredentialHeader]: authorization } : {}),
       },
       body: JSON.stringify(body),
     });
@@ -188,7 +192,7 @@ export const acceptAdminSession = (result: AdminAuthResult) => {
 };
 
 export async function refreshSession(force = false): Promise<string> {
-  if (getUUID()) return '';
+  if (!onAdminPage()) return '';
   const token = store.get(authKeyAtom);
   if (!force && !adminAccessTokenNeedsRefresh()) return token;
   if (refreshPromise) return refreshPromise;
@@ -196,12 +200,19 @@ export async function refreshSession(force = false): Promise<string> {
   const refresh = async () => {
     // Cross-tab Web Locks serializes cookie rotation. Each tab obtains its own fresh access token.
     try {
-      const request = () =>
-        authRequest<unknown>('refresh', {
+      // Checked again right before each request, not just when the refresh
+      // was queued: waiting for the Web Lock or the 409 retry can outlast a
+      // navigation to a gallery, where a request under `/admin` could raise a
+      // reverse proxy's login prompt (#150). Abandoning it keeps the session.
+      const request = () => {
+        if (!onAdminPage() || generation !== currentAdminSessionGeneration())
+          return Promise.reject(new AuthRequestError('session_changed'));
+        return authRequest<unknown>('refresh', {
           active:
             document.visibilityState === 'visible' &&
             Date.now() - lastActivity < 15 * 60 * 1000,
         });
+      };
       let result: unknown;
       try {
         result = await request();
@@ -255,7 +266,7 @@ export const ensureAdminSessionRestored = (): Promise<void> => {
 };
 
 export async function restoreAdminSession(): Promise<void> {
-  if (getUUID()) return;
+  if (!onAdminPage()) return;
   // Access tokens now live in memory; old password-only sessions require a fresh login.
   try {
     localStorage.removeItem('authKey');

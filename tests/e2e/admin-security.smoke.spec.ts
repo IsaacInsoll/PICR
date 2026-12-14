@@ -91,7 +91,7 @@ test('authenticator setup, manual key, recovery-code login and session restorati
     await draftPassword.fill('unfinished form survives rotation');
     let refreshRequests = 0;
     page.on('request', (request) => {
-      if (new URL(request.url()).pathname === '/api/auth/refresh')
+      if (new URL(request.url()).pathname === '/admin/api/auth/refresh')
         refreshRequests += 1;
     });
     await page.clock.fastForward(16 * 60 * 1000);
@@ -119,7 +119,7 @@ test('authenticator setup, manual key, recovery-code login and session restorati
     await secondTab.close();
     // Server logout revokes the current refresh session, then an interactive login needs MFA.
     await page.evaluate(async () => {
-      await fetch('/api/auth/logout', {
+      await fetch('/admin/api/auth/logout', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-picr-auth': '1' },
         body: '{}',

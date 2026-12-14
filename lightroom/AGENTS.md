@@ -319,11 +319,12 @@ local response, headers = LrHttp.get('https://picr.example.com/api/endpoint')
 
 -- POST with JSON
 local response, headers = LrHttp.post(
-  'https://picr.example.com/graphql',
+  'https://picr.example.com/admin/graphql',
   '{"query": "..."}',
   {
     { field = 'Content-Type', value = 'application/json' },
-    { field = 'Authorization', value = 'Bearer ' .. token },
+    -- Not `Authorization`: that is left to a reverse proxy (#150).
+    { field = 'PICR-Authorization', value = 'Bearer ' .. token },
   }
 )
 ```

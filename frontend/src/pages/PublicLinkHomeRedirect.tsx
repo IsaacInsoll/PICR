@@ -1,6 +1,7 @@
 import { Navigate, useParams } from 'react-router';
 import { useMe } from '../hooks/useMe';
 import { LoadingIndicator } from '../components/LoadingIndicator';
+import { PageNotFound } from './PageNotFound';
 
 // A public link URL with no folder id (`/s/<uuid>`) is what people end up with
 // when they copy the Link ID out of the admin UI by hand rather than using
@@ -11,7 +12,8 @@ import { LoadingIndicator } from '../components/LoadingIndicator';
 export const PublicLinkHomeRedirect = () => {
   const { uuid } = useParams<{ uuid: string }>();
   const me = useMe();
-  if (!uuid) return <Navigate to="/" replace />;
+  // `/` is the admin area; a gallery visitor never belongs there (#150).
+  if (!uuid) return <PageNotFound />;
   if (!me) return <LoadingIndicator size="large" />;
   return <Navigate to={`/s/${uuid}/${me.folderId}`} replace />;
 };

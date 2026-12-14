@@ -1,5 +1,6 @@
 import { authExchange } from '@urql/exchange-auth';
 import { AUTH_REASON } from '@shared/auth/authErrorContract';
+import { adminCredentialHeader } from '@shared/auth/adminAuth';
 import { isAuthExpiredError } from '@shared/urql/errorClassification';
 import { GraphQLError } from 'graphql';
 import { CombinedError, mapExchange } from 'urql';
@@ -72,7 +73,7 @@ export function createAdminAuthExchanges(
       const token = owned() ? store.get(authKeyAtom) : '';
       // Replace any header left on a queued operation, including after logout.
       return utilities.appendHeaders(operation, {
-        authorization: token ? `Bearer ${token}` : '',
+        [adminCredentialHeader]: token ? `Bearer ${token}` : '',
       });
     },
     willAuthError: () =>

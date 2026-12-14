@@ -2,11 +2,20 @@ import { getAdminAccessToken } from '../adminAuth';
 import { Client, fetchExchange } from 'urql';
 import type { ICredentials } from '../../shared/types/credentials';
 
+import { adminCredentialHeader } from '../../shared/auth/adminAuth';
 import { testUrl } from './testVariables';
 
-export const createTestGraphqlClient = async (headers: HeadersInit) => {
+/**
+ * Admin credentials go to the admin endpoint and everything else to the
+ * share-link endpoint, like the web app's clients (#150).
+ */
+export const createTestGraphqlClient = async (
+  headers: Record<string, string>,
+) => {
   return new Client({
-    url: testUrl + 'graphql',
+    url:
+      testUrl +
+      (adminCredentialHeader in headers ? 'admin/graphql' : 'graphql'),
     suspense: true,
     exchanges: [fetchExchange],
     fetchOptions: () => {
@@ -17,7 +26,7 @@ export const createTestGraphqlClient = async (headers: HeadersInit) => {
 
 export const getUserHeader = async (credentials: ICredentials) => {
   const token = await getAdminAccessToken(testUrl, credentials);
-  return { authorization: `Bearer ${token}` };
+  return { [adminCredentialHeader]: `Bearer ${token}` };
 };
 
 export const getLinkHeader = async (uuid: string, galleryPasscode?: string) => {

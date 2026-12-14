@@ -20,17 +20,28 @@ async function post(
   authorization?: string,
   cookie?: string,
 ) {
-  return fetch(`${testUrl}api/auth/${path}`, {
+  return fetch(`${testUrl}admin/api/auth/${path}`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       'x-picr-auth': '1',
-      ...(authorization ? { authorization } : {}),
+      ...(authorization ? { 'picr-authorization': authorization } : {}),
       ...(cookie ? { cookie } : {}),
     },
     body: JSON.stringify(body),
   });
 }
+// The admin endpoint's gate refuses a stale, revoked or enrollment-only token
+// before GraphQL runs (#150).
+const expectSignedOut = (result: {
+  data?: unknown;
+  error?: { graphQLErrors: Array<{ extensions?: Record<string, unknown> }> };
+}) => {
+  expect(result.data).toBeUndefined();
+  expect(result.error?.graphQLErrors[0]?.extensions?.['reason']).toBe(
+    'NOT_LOGGED_IN',
+  );
+};
 const cookieFrom = (response: Response) =>
   response.headers.get('set-cookie')?.split(';')[0];
 
@@ -89,11 +100,9 @@ test('admin TOTP enrollment, recovery, enforcement and rotating sessions', async
     expect(codes).toHaveLength(10);
     expect(new Set(codes).size).toBe(10);
     const staleClient = await createTestGraphqlClient({
-      authorization: `Bearer ${accessToken}`,
+      'picr-authorization': `Bearer ${accessToken}`,
     });
-    expect(
-      (await staleClient.query(meQuery, {}).toPromise()).data?.me,
-    ).toBeNull();
+    expectSignedOut(await staleClient.query(meQuery, {}).toPromise());
     accessToken = confirmed.accessToken;
     const next: AdminAuthResult = await (
       await post('login', { username, password })
@@ -138,19 +147,22 @@ test('admin TOTP enrollment, recovery, enforcement and rotating sessions', async
     );
     expect(approved.status).toBe(200);
     const nativeCode: { code: string } = await approved.json();
-    const nativeResponse = await fetch(`${testUrl}api/auth/native/token`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-picr-auth': '1',
-        'x-picr-client': 'native',
+    const nativeResponse = await fetch(
+      `${testUrl}admin/api/auth/native/token`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-picr-auth': '1',
+          'x-picr-client': 'native',
+        },
+        body: JSON.stringify({
+          code: nativeCode.code,
+          codeVerifier: verifier,
+          redirectUri: nativeRequest.redirectUri,
+        }),
       },
-      body: JSON.stringify({
-        code: nativeCode.code,
-        codeVerifier: verifier,
-        redirectUri: nativeRequest.redirectUri,
-      }),
-    });
+    );
     expect(nativeResponse.status).toBe(200);
     const nativeSession: { accessToken: string } = await nativeResponse.json();
     expect(
@@ -171,9 +183,9 @@ test('admin TOTP enrollment, recovery, enforcement and rotating sessions', async
     const logout = await post('logout', {}, undefined, rotatedCookie);
     expect(logout.status).toBe(200);
     const revoked = await createTestGraphqlClient({
-      authorization: `Bearer ${refreshResult.accessToken}`,
+      'picr-authorization': `Bearer ${refreshResult.accessToken}`,
     });
-    expect((await revoked.query(meQuery, {}).toPromise()).data?.me).toBeNull();
+    expectSignedOut(await revoked.query(meQuery, {}).toPromise());
     expect((await post('refresh', {}, undefined, oldCookie)).status).toBe(401);
     // Enable enforcement using a separate live session and a recovery code.
     const policy = await post(
@@ -191,11 +203,9 @@ test('admin TOTP enrollment, recovery, enforcement and rotating sessions', async
     expect(enforced.status).toBe('enrollment_required');
     if (enforced.status === 'enrollment_required') {
       const restricted = await createTestGraphqlClient({
-        authorization: `Bearer ${enforced.challenge}`,
+        'picr-authorization': `Bearer ${enforced.challenge}`,
       });
-      expect(
-        (await restricted.query(meQuery, {}).toPromise()).data?.me,
-      ).toBeNull();
+      expectSignedOut(await restricted.query(meQuery, {}).toPromise());
     }
     expect(
       (
@@ -286,7 +296,7 @@ test('admin TOTP enrollment, recovery, enforcement and rotating sessions', async
 });
 
 test('admin authentication rejects cross-origin and simple form requests', async () => {
-  const crossOrigin = await fetch(`${testUrl}api/auth/login`, {
+  const crossOrigin = await fetch(`${testUrl}admin/api/auth/login`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -296,7 +306,7 @@ test('admin authentication rejects cross-origin and simple form requests', async
     body: JSON.stringify(defaultCredentials),
   });
   expect(crossOrigin.status).toBe(403);
-  const simple = await fetch(`${testUrl}api/auth/login`, {
+  const simple = await fetch(`${testUrl}admin/api/auth/login`, {
     method: 'POST',
     body: new URLSearchParams(defaultCredentials),
   });
@@ -304,7 +314,7 @@ test('admin authentication rejects cross-origin and simple form requests', async
 });
 
 test('alternate same-origin addresses and proxy-derived HTTPS can sign in', async () => {
-  const alternate = await fetch('http://127.0.0.1:6901/api/auth/login', {
+  const alternate = await fetch('http://127.0.0.1:6901/admin/api/auth/login', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -315,7 +325,7 @@ test('alternate same-origin addresses and proxy-derived HTTPS can sign in', asyn
   });
   expect(alternate.status).toBe(200);
   expect(alternate.headers.get('set-cookie')).not.toContain('; Secure');
-  const forwardedHttps = await fetch(`${testUrl}api/auth/login`, {
+  const forwardedHttps = await fetch(`${testUrl}admin/api/auth/login`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -369,7 +379,7 @@ test('HTTP login uses the proxy-aware rate-limit identity', async () => {
   try {
     for (let i = 0; i < 5; i++)
       await post('login', { username, password: 'incorrect' });
-    const spoofed = await fetch(`${testUrl}api/auth/login`, {
+    const spoofed = await fetch(`${testUrl}admin/api/auth/login`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',

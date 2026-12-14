@@ -10,7 +10,7 @@ export function requestAdminLogin(
   requestHeaders.set('content-type', 'application/json');
   requestHeaders.set('x-picr-auth', '1');
   requestHeaders.set('x-picr-client', 'native');
-  return fetch(new URL('api/auth/login', server), {
+  return fetch(new URL('admin/api/auth/login', server), {
     method: 'POST',
     headers: requestHeaders,
     body: JSON.stringify(credentials),

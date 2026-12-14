@@ -7,6 +7,7 @@ import {
   authRequest,
   AuthRequestError,
   logoutAdmin,
+  refreshSession,
   restoreAdminSession,
   setAdminAccessToken,
 } from './adminSession';
@@ -63,7 +64,9 @@ const json = (body: object, status = 200) =>
     headers: { 'content-type': 'application/json' },
   });
 const bearerOf = (call: number) =>
-  new Headers(fetchMock.mock.calls[call]?.[1]?.headers).get('authorization');
+  new Headers(fetchMock.mock.calls[call]?.[1]?.headers).get(
+    'picr-authorization',
+  );
 const pathOf = (call: number) => String(fetchMock.mock.calls[call]?.[0]);
 
 test('a session rejected after a server restart is refreshed and retried once', async () => {
@@ -314,4 +317,46 @@ test('a logout that finishes after a new sign-in leaves the new session alone', 
   logout.resolve(json({ success: true }));
   await pending;
   expect(getDefaultStore().get(authKeyAtom)).toBe(replacement);
+});
+
+const leaveForGallery = () =>
+  vi.stubGlobal('window', { location: { pathname: '/s/link-a/1' } });
+
+test('a refresh queued behind the cross-tab lock is dropped once the page leaves /admin', async () => {
+  const signedIn = token(1, 'a');
+  setAdminAccessToken(signedIn);
+  // Another tab holds the lock; this tab's refresh waits for it.
+  const lockFree = Promise.withResolvers<void>();
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: async (_name: string, callback: () => Promise<unknown>) => {
+        await lockFree.promise;
+        return callback();
+      },
+    },
+  });
+  fetchMock.mockResolvedValue(json({ accessToken: token(1, 'b') }));
+  const pending = refreshSession(true);
+  leaveForGallery();
+  lockFree.resolve();
+  // No request under /admin from a gallery page: a proxy would prompt for it.
+  await expect(pending).rejects.toMatchObject({ code: 'session_changed' });
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(getDefaultStore().get(authKeyAtom)).toBe(signedIn);
+});
+
+test('the retry after a refresh conflict is dropped once the page leaves /admin', async () => {
+  const signedIn = token(1, 'a');
+  setAdminAccessToken(signedIn);
+  fetchMock.mockImplementationOnce(async () => {
+    // The conflict reply arrives; the user opens a gallery during the wait.
+    leaveForGallery();
+    return json({ error: 'refresh_in_progress' }, 409);
+  });
+  fetchMock.mockResolvedValue(json({ accessToken: token(1, 'b') }));
+  await expect(refreshSession(true)).rejects.toMatchObject({
+    code: 'session_changed',
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(getDefaultStore().get(authKeyAtom)).toBe(signedIn);
 });

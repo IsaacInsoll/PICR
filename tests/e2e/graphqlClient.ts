@@ -15,7 +15,11 @@ export async function gqlRequest<T>(
   variables: Record<string, unknown>,
   headers: HeadersInit = {},
 ) {
-  const response = await fetch(testUrl + 'graphql', {
+  // Admin credentials go to the admin endpoint (#150).
+  const endpoint = new Headers(headers).has('picr-authorization')
+    ? 'admin/graphql'
+    : 'graphql';
+  const response = await fetch(testUrl + endpoint, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -28,5 +32,5 @@ export async function gqlRequest<T>(
 
 export async function adminAuthHeader() {
   const token = await getAdminAccessToken(testUrl, defaultCredentials);
-  return { authorization: `Bearer ${token}` };
+  return { 'picr-authorization': `Bearer ${token}` };
 }

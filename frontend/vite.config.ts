@@ -90,7 +90,7 @@ const backendProxyEntry = (
     target: proxyTargetFromUrl(backendUrl),
     changeOrigin: true,
     cookiePathRewrite: {
-      [`${backendBasePrefix}/api/auth`]: `${localBasePrefix}/api/auth`,
+      [`${backendBasePrefix}/admin/api/auth`]: `${localBasePrefix}/admin/api/auth`,
     },
     configure: (proxy) => {
       proxy.on('proxyReq', (request, incoming) => {
@@ -107,9 +107,11 @@ const backendProxy = (
   basePrefix: string,
   includeGraphql: boolean,
 ) => {
+  // `/admin/graphql` and `/admin/api` before Vite's own `/admin` pages. With a
+  // backend override, the GraphQL paths go through the read-only guard instead.
   const routes = includeGraphql
-    ? ['/graphql', '/image', '/zip', '/api/auth']
-    : ['/image', '/zip', '/api/auth'];
+    ? ['/graphql', '/admin/graphql', '/image', '/zip', '/admin/api']
+    : ['/image', '/zip', '/admin/api'];
   const proxy: Record<string, ProxyOptions> = Object.fromEntries(
     routes.map((route) => [route, backendProxyEntry(backendUrl, '')]),
   );
@@ -271,6 +273,20 @@ const createDevBackendOverridePlugin = (
   },
 });
 
+// The server redirects `/` to the admin area (#150); do the same in dev.
+const picrRootRedirectDev = (basePrefix: string): Plugin => ({
+  name: 'picr-root-redirect-dev',
+  configureServer(server: ViteDevServer) {
+    server.middlewares.use((req, res, next) => {
+      const pathname = new URL(req.url ?? '', 'http://localhost').pathname;
+      if (pathname !== '/' && pathname !== `${basePrefix}/`) return next();
+      res.statusCode = 302;
+      res.setHeader('location', `${basePrefix}/admin`);
+      res.end();
+    });
+  },
+});
+
 export const picrIndexVarsDev = (env: Record<string, string>): Plugin => ({
   name: 'picr-index-vars-dev',
   transformIndexHtml(html) {
@@ -312,7 +328,9 @@ export default defineConfig(async ({ command, mode }) => {
   return {
     base: command === 'build' ? './' : '/',
     plugins: [
-      ...(command === 'serve' ? [picrIndexVarsDev(env)] : []),
+      ...(command === 'serve'
+        ? [picrIndexVarsDev(env), picrRootRedirectDev(basePrefix)]
+        : []),
       ...(command === 'serve'
         ? [createDevBackendOverridePlugin(devBackendOverrideUrl, basePrefix)]
         : []),

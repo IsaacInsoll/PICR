@@ -328,9 +328,22 @@ to break:
   `publicLinkInfo` with `network-only` each time it mounts and shows nothing of
   the gallery until that succeeds, so a link disabled or expired meanwhile shows
   its gate rather than cached photos.
-- **No admin work on gallery pages.** The admin session is restored on the
-  first visit to the admin side (`ensureAdminSessionRestored`), not on page
-  load, and gallery pages use a link client with no admin exchanges.
+- **Admin queries always POST** (`preferGetMethod: false`). Auth gateways in
+  front of `/admin` copy the request URL into their own check, so a query in
+  the URL overflows their header buffer: Authelia behind Caddy's
+  `forward_auth` returned HTTP 431 for every admin query in the #150 proxy
+  tests. Share-link clients may still use GET.
+- **No admin work outside `/admin`.** `helpers/pageSide.ts` decides the side:
+  only the exact lowercase `/admin` namespace is admin, matching the server
+  and a proxy's rule. The session is restored on the first visit there
+  (`ensureAdminSessionRestored`), never on page load. Gallery pages use a link
+  client with no admin exchanges, and other pages (the not-found page) get no
+  client at all, so neither ever prompts a visitor for proxy credentials.
+  `refreshSession` rechecks the page and sign-in right before each request,
+  not only on entry: waiting for the cross-tab Web Lock or the 409 retry can
+  outlast a navigation to a gallery. It then abandons the refresh with
+  `session_changed`, keeping the session (tests: "queued behind the cross-tab
+  lock", "retry after a refresh conflict").
 
 ### Route Parameters
 
@@ -588,7 +601,7 @@ export const authKeyAtom = atom('');
 export const themeModeAtom = atom<BrandingType>(defaultBranding);
 ```
 
-Admin refresh tokens stay in the HttpOnly `/api/auth` cookie. Use
+Admin refresh tokens stay in the HttpOnly `/admin/api/auth` cookie. Use
 `helpers/adminSession.ts` for authenticated security requests, startup restore,
 and logout; never persist admin passwords or refresh tokens in localStorage.
 GraphQL fetches refresh expired access tokens before sending, while public-link
@@ -1297,9 +1310,10 @@ For test validation, ask the user to run:
 npm run workflow
 ```
 
-The read-only backend override permits `/api/auth` login, verification, refresh,
-logout, and security-status reads, while blocking enrollment and security-policy
-writes. Both that allowlist and the GraphQL mutation guard live in
+The read-only backend override permits `/admin/api/auth` login, verification,
+refresh, logout, and security-status reads, while blocking everything else under
+`/admin/api` in any letter case. The mutation guard covers both `/graphql` and
+`/admin/graphql`. Both that allowlist and the GraphQL mutation guard live in
 `src/devServer/devBackendPolicy.ts` (imported by `vite.config.ts`, which is not
 itself type-checked or unit tested) with unit tests beside it; change the rules
 there, not inline in Vite. When moving API paths, move these rules with them:
@@ -1364,7 +1378,8 @@ responsive cards above the users list in Settings → Users & Security. Keep the
 `users` route for this combined tab; the former `security` route redirects to it
 so saved URLs continue to work.
 
-The `/app-sign-in` route sits outside `UserProvider` and the gallery router.
+The `/admin/app-sign-in` route sits outside `UserProvider` and the gallery
+router.
 It reuses `LoginForm` (including enrollment/recovery). Only the explicit
 `onAuthenticated` callback from a completed login may immediately connect the
 app; enrollment calls it only after the user saves recovery codes and finishes.

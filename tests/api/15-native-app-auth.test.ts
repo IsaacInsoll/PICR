@@ -8,7 +8,7 @@ async function post(
   body: object = {},
   headers: Record<string, string> = {},
 ) {
-  return fetch(`${testUrl}api/auth/${path}`, {
+  return fetch(`${testUrl}admin/api/auth/${path}`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -41,7 +41,9 @@ test('native PKCE handoff is single-use, bound to the callback, and creates an i
       headers,
     );
   const approve = async () => {
-    const result = await post('native/authorize', request, { authorization });
+    const result = await post('native/authorize', request, {
+      'picr-authorization': authorization,
+    });
     expect(result.status).toBe(200);
     return ((await result.json()) as { code: string }).code;
   };
@@ -52,7 +54,7 @@ test('native PKCE handoff is single-use, bound to the callback, and creates an i
       await post(
         'native/authorize',
         { ...request, redirectUri: 'https://attacker.example/' },
-        { authorization },
+        { 'picr-authorization': authorization },
       )
     ).status,
   ).toBe(400);
@@ -104,13 +106,14 @@ test('native PKCE handoff is single-use, bound to the callback, and creates an i
       await post(
         'native/account',
         {},
-        { authorization: `Bearer ${rotated.accessToken}` },
+        { 'picr-authorization': `Bearer ${rotated.accessToken}` },
       )
     ).status,
   ).toBe(401);
-  expect((await post('native/account', {}, { authorization })).status).toBe(
-    200,
-  );
+  expect(
+    (await post('native/account', {}, { 'picr-authorization': authorization }))
+      .status,
+  ).toBe(200);
   // Already-connected apps survive browser logout; unexchanged codes do not.
   const second: { refreshToken: string } = await (
     await exchange(await approve())

@@ -13,7 +13,10 @@ export const stripBasePrefix = (requestPath: string, basePrefix: string) => {
   return requestPath;
 };
 
-const authRoutePrefix = '/api/auth';
+// Every request under `/admin/api` is checked, so a variant such as
+// `/admin/API/auth/change` is refused here rather than left to the backend.
+const adminApiPrefix = '/admin/api';
+const authRoutePrefix = `${adminApiPrefix}/auth`;
 
 // Signing in, refreshing, signing out and reading security status are allowed.
 // Everything else under the auth routes changes security settings (MFA,
@@ -32,14 +35,26 @@ export const devAuthRequestPolicy = (
   basePrefix: string,
 ): DevAuthRequestPolicy => {
   const localPath = stripBasePrefix(pathname, basePrefix);
-  if (!localPath.startsWith(authRoutePrefix)) return 'not_auth';
+  // Lowercased only for this check: any spelling of `/admin/api` is held to
+  // the allowlist, which matches exact lowercase paths.
+  const lowered = localPath.toLowerCase();
+  if (lowered !== adminApiPrefix && !lowered.startsWith(`${adminApiPrefix}/`))
+    return 'not_auth';
   return method === 'POST' && allowedAuthPaths.has(localPath)
     ? 'allow'
     : 'block';
 };
 
+// Both endpoints: the admin one runs mutations too (#150).
+const graphqlEndpoints = ['/graphql', '/admin/graphql'];
+
 export const devGraphqlPaths = (basePrefix: string): ReadonlySet<string> =>
-  new Set(['/graphql', ...(basePrefix ? [`${basePrefix}/graphql`] : [])]);
+  new Set(
+    graphqlEndpoints.flatMap((endpoint) => [
+      endpoint,
+      ...(basePrefix ? [`${basePrefix}${endpoint}`] : []),
+    ]),
+  );
 
 export type GraphqlRequestPolicy = 'allow' | 'block' | 'unknown';
 

@@ -34,7 +34,11 @@ import { VersionWatcher } from './components/VersionWatcher';
 import { headingFontFamily } from './helpers/fontFamily';
 import { useLanguage } from './i18n/useLanguage';
 import { datesProviderSettingsFor } from './i18n/mantineDates';
-import { GraphqlClientProvider } from './urql/GraphqlClientProvider';
+import {
+  GraphqlClientProvider,
+  noClientKey,
+} from './urql/GraphqlClientProvider';
+import { PageNotFound } from './pages/PageNotFound';
 
 const App = () => {
   useEffect(() => {
@@ -105,12 +109,24 @@ const App = () => {
                     <Routes>
                       {/* REST only: it must keep its state across the
                           sign-in it hosts, which changes the client key. */}
-                      <Route path="/app-sign-in" element={<NativeSignIn />} />
+                      <Route
+                        path="/admin/app-sign-in"
+                        caseSensitive
+                        element={<NativeSignIn />}
+                      />
                       {/* Remount per identity so no GraphQL view keeps
-                          another identity's results (#150). */}
+                          another identity's results (#150). Pages outside
+                          `/admin` and `/s/` have no identity: no client, no
+                          session restore, just the not-found page. */}
                       <Route
                         path="*"
-                        element={<UserProvider key={clientKey} />}
+                        element={
+                          clientKey === noClientKey ? (
+                            <PageNotFound />
+                          ) : (
+                            <UserProvider key={clientKey} />
+                          )
+                        }
                       />
                     </Routes>
                   )}

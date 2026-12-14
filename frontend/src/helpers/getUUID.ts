@@ -4,6 +4,10 @@ import { getBaseHrefPathname } from './baseHref';
 export const getUUID = () => {
   const basePathname = getBaseHrefPathname();
   const path = basePathname ? `${basePathname}/s/:uuid/*` : '/s/:uuid/*';
-  const match = matchPath({ path }, window.location.pathname);
+  // Case-sensitive, like the server's routes (#150).
+  const match = matchPath(
+    { path, caseSensitive: true },
+    window.location.pathname,
+  );
   return match?.params['uuid'];
 };

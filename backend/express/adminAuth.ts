@@ -37,6 +37,7 @@ import {
   recordSuccessfulLogin,
 } from '../auth/loginRateLimit.js';
 import {
+  adminCredentialHeader,
   maxAdminPasswordLength,
   type AdminSecurityStatus,
 } from '@shared/auth/adminAuth.js';
@@ -65,6 +66,8 @@ const securityInput = z.object({
   required: z.boolean().optional(),
 });
 const cookieName = 'picr_refresh';
+// #150: every admin route lives under `/admin`, so one proxy rule covers them.
+const adminAuthMount = '/admin/api/auth';
 // Password hashing is bounded to protect the server; a full queue clears in a
 // second or two at the measured cost per operation.
 const busyRetryAfterSeconds = '3';
@@ -78,7 +81,7 @@ const cookieOptions = (req: Request) => ({
   httpOnly: true,
   secure: req.secure,
   sameSite: 'strict' as const,
-  path: `${getBasePrefix()}/api/auth`,
+  path: `${getBasePrefix()}${adminAuthMount}`,
   maxAge: refreshLifetimeMs,
 });
 
@@ -102,13 +105,13 @@ function sendSession<T extends object>(
 }
 
 async function currentAdmin(req: Request) {
-  const auth = await getAdminSession(req.get('authorization'));
+  const auth = await getAdminSession(req.get(adminCredentialHeader));
   if (!auth) throw new AdminAuthError('session_expired');
   return auth.user;
 }
 
 async function enrollmentIdentity(req: Request) {
-  const authorization = req.get('authorization');
+  const authorization = req.get(adminCredentialHeader);
   if (authorization?.startsWith('Enrollment ')) {
     const challenge = authorization.slice(11);
     const row = await getAuthChallenge(challenge);
@@ -129,7 +132,7 @@ async function enrollmentIdentity(req: Request) {
 }
 
 export function registerAdminAuthRoutes(router: Router): void {
-  const auth = express.Router();
+  const auth = express.Router({ caseSensitive: true });
   auth.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     // A custom header + JSON requires a browser preflight cross-origin. Never enable CORS here.
@@ -186,7 +189,8 @@ export function registerAdminAuthRoutes(router: Router): void {
     );
   });
   route('/native/config', async (_req, res) => {
-    res.json({ version: 1 });
+    // 2: endpoints under `/admin` and the `PICR-Authorization` header (#150).
+    res.json({ version: 2 });
   });
   route('/native/account', async (req, res) => {
     const user = await currentAdmin(req);
@@ -201,7 +205,7 @@ export function registerAdminAuthRoutes(router: Router): void {
         state: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/),
       })
       .parse(req.body);
-    res.json(await authorizeNativeApp(req.get('authorization'), input));
+    res.json(await authorizeNativeApp(req.get(adminCredentialHeader), input));
   });
   route('/native/token', async (req, res) => {
     if (req.get('x-picr-client') !== 'native')
@@ -392,5 +396,5 @@ export function registerAdminAuthRoutes(router: Router): void {
       throw error;
     }
   });
-  router.use('/api/auth', auth);
+  router.use(adminAuthMount, auth);
 }

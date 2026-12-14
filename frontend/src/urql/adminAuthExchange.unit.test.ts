@@ -78,9 +78,9 @@ test('a server-rejected bootstrap query refreshes once despite a slow browser cl
   expect(result.data).toEqual({ me: { id: '1' } });
   expect(result.error).toBeUndefined();
   expect(fetchMock).toHaveBeenCalledTimes(3);
-  expect(fetchMock.mock.calls[1][0]).toBe('/api/auth/refresh');
+  expect(fetchMock.mock.calls[1][0]).toBe('/admin/api/auth/refresh');
   expect(
-    new Headers(fetchMock.mock.calls[2][1]?.headers).get('authorization'),
+    new Headers(fetchMock.mock.calls[2][1]?.headers).get('picr-authorization'),
   ).toBe(`Bearer ${fresh}`);
   expect(store.get(authKeyAtom)).toBe(fresh);
 });
@@ -162,7 +162,7 @@ test('a definitively expired refresh session clears authentication', async () =>
   expect(currentAdminPrincipal()).toBe('');
   expect(fetchMock).toHaveBeenCalledTimes(3);
   expect(
-    new Headers(fetchMock.mock.calls[2][1]?.headers).get('authorization'),
+    new Headers(fetchMock.mock.calls[2][1]?.headers).get('picr-authorization'),
   ).toBe('');
 });
 test('a retired sign-in sends no token and never refreshes', async () => {
@@ -176,7 +176,7 @@ test('a retired sign-in sends no token and never refreshes', async () => {
   await retired.query(me, {}).toPromise();
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(
-    new Headers(fetchMock.mock.calls[0][1]?.headers).get('authorization'),
+    new Headers(fetchMock.mock.calls[0][1]?.headers).get('picr-authorization'),
   ).toBe('');
   // The new sign-in's session is untouched by the retired client's result.
   expect(store.get(authKeyAtom)).toBe(expiredOnServer);
@@ -209,7 +209,7 @@ test('concurrent operations queue behind one proactive refresh', async () => {
     )
     .toPromise();
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-  expect(fetchMock.mock.calls[0][0]).toBe('/api/auth/refresh');
+  expect(fetchMock.mock.calls[0][0]).toBe('/admin/api/auth/refresh');
   refresh.resolve(json({ accessToken: fresh }));
   const results = await Promise.all([first, second]);
   expect(results.every((result) => !result.error)).toBe(true);
@@ -242,7 +242,7 @@ test('a fast browser clock does not refresh on each request', async () => {
     .toPromise();
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(
-    fetchMock.mock.calls.every(([url]) => url !== '/api/auth/refresh'),
+    fetchMock.mock.calls.every(([url]) => url !== '/admin/api/auth/refresh'),
   ).toBe(true);
 });
 test('transient refresh failures preserve the current session', async () => {

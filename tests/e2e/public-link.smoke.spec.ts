@@ -90,7 +90,11 @@ async function gqlRequest<T>(
   variables: Record<string, unknown>,
   headers: HeadersInit = {},
 ) {
-  const response = await fetch(testUrl + 'graphql', {
+  // Admin credentials go to the admin endpoint (#150).
+  const endpoint = new Headers(headers).has('picr-authorization')
+    ? 'admin/graphql'
+    : 'graphql';
+  const response = await fetch(testUrl + endpoint, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -321,7 +325,7 @@ test('public link and login routes load with no browser/runtime errors', async (
     );
     expectNoBrowserFailures(failures);
 
-    await page.goto('/route-that-should-hit-login', {
+    await page.goto('/admin/route-that-should-hit-login', {
       waitUntil: 'domcontentloaded',
     });
     await expect(page.getByText(/^Login to PICR$/)).toBeVisible();
@@ -330,6 +334,16 @@ test('public link and login routes load with no browser/runtime errors', async (
     await expect(page.getByText('Something went wrong')).toHaveCount(0);
     await page.waitForTimeout(300);
     expectNoBrowserFailures(failures);
+
+    // Outside `/admin` and `/s/`: a real 404 and the not-found page, never
+    // the login form (#150). Last, because the browser reports the 404 status
+    // as a console error.
+    const missing = await page.goto('/route-that-does-not-exist', {
+      waitUntil: 'domcontentloaded',
+    });
+    expect(missing?.status()).toBe(404);
+    await expect(page.getByText('Page not found')).toBeVisible();
+    await expect(page.getByText(/^Login to PICR$/)).toHaveCount(0);
   } finally {
     if (createdUserId) {
       await gqlRequest<{ deleteUser?: boolean }>(

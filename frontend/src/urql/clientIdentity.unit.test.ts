@@ -166,6 +166,7 @@ test('a link client sends its own link and passcode, never admin credentials', a
   expect([...headers.values()]).toContain('first');
   expect([...headers.values()]).not.toContain('tampered');
   expect(headers.has('authorization')).toBe(false);
+  expect(headers.has('picr-authorization')).toBe(false);
 });
 
 test('the admin client never sends a link UUID, even from a gallery page', async () => {
@@ -175,6 +176,20 @@ test('the admin client never sends a link UUID, even from a gallery page', async
   fetchMock.mockResolvedValueOnce(json({ data: { folder: null } }));
   await client.query(folderQuery, {}).toPromise();
   expect(headersOf(0).has('uuid')).toBe(false);
+});
+
+test('admin queries POST to the admin endpoint; share links use /graphql', async () => {
+  setAdminAccessToken(token(1, 'admin'));
+  fetchMock.mockResolvedValue(json({ data: { folder: null } }));
+  await clientForIdentity(admin(), 'tab').query(folderQuery, {}).toPromise();
+  const [adminUrl, adminInit] = fetchMock.mock.calls[0] ?? [];
+  // Never GET: an auth gateway copies the URL into a size-limited header.
+  expect(adminInit?.method).toBe('POST');
+  expect(String(adminUrl)).toBe('/admin/graphql');
+  await clientForIdentity(link('link-a'), 'tab')
+    .query(folderQuery, {})
+    .toPromise();
+  expect(String(fetchMock.mock.calls[1]?.[0]).split('?')[0]).toBe('/graphql');
 });
 
 test("a link's late expiry marks that link, not the gallery now open", async () => {
@@ -228,5 +243,5 @@ test('a refresh that returns another account starts a new client', async () => {
   // Account A's client never sends account B's token.
   fetchMock.mockResolvedValueOnce(json({ data: { folder: null } }));
   await accountA.query(folderQuery, {}).toPromise();
-  expect(headersOf(0).get('authorization')).toBe('');
+  expect(headersOf(0).get('picr-authorization')).toBe('');
 });

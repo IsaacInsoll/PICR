@@ -262,6 +262,12 @@ made safe with the global version gate, keep it pre-listen.
 
 Uses `graphql-http` (not Apollo). Schema defined programmatically with `graphql` library.
 
+`graphql-http` parses the GraphQL document before invoking its `context`
+callback. Authentication that must reject a request before document parsing
+belongs in earlier middleware or an appropriate earlier handler hook; a context
+check alone only guarantees rejection before execution. Test the ordering with
+a parser spy as well as a resolver spy.
+
 GraphQL enum fields do not always imply Postgres enum columns. For user-facing
 layout settings that may gain options later, keep the DB column as `varchar`
 when flexibility matters, expose a `GraphQLEnumType` at the API boundary, and
@@ -566,7 +572,7 @@ values are migrated.
 
 ## Authentication
 
-Admin web authentication uses `/api/auth/*` JSON POST endpoints (custom
+Admin web authentication uses `/admin/api/auth/*` JSON POST endpoints (custom
 `x-picr-auth: 1` header, no CORS) for refresh cookies and TOTP enrollment. These
 routes are separate from public-link UUID/passcode authentication. The GraphQL
 `auth` mutation has been removed. All administrator clients use HTTP sign-in
@@ -574,18 +580,41 @@ with 15-minute access tokens and rotating refresh tokens. JWT verification also
 rejects previously issued long-lived compatibility tokens, so upgrading the
 server requires upgrading older mobile apps.
 
-For admin proxy isolation (#150), inventory the HTTP surface before changing
-the login page: `/admin` is a UI namespace, `/api/auth/*` handles credentials
-and sessions, `/app-sign-in` handles browser-to-app authorization, and
-`/graphql` accepts both administrator JWTs and public-link credentials. Media
-and ZIP routes use the separately documented hash-URL access model. Protecting
-only `/admin` at a reverse proxy does not isolate all administrator API access.
-Changes to API paths must account for existing web/native callers and the
-refresh cookie's scoped path. The frontend's `/` → `/admin` redirect and its
-unauthenticated catch-all login route are client-side React Router behaviour, so
-a reverse proxy never sees a request for `/admin` when a visitor loads `/` and
-the SPA navigates there; any redirect meant to trigger a proxy rule must be an
-HTTP redirect issued by the server.
+Since 1.9 (#150), everything an administrator uses lives under `/admin`, so a
+reverse proxy rule for `/admin` and `/admin/*` protects all of it:
+
+| Route                | Serves                                                    |
+| -------------------- | --------------------------------------------------------- |
+| `/admin`, `/admin/*` | The admin web app (login form when signed out)            |
+| `/admin/api/auth/*`  | Sign-in, refresh, MFA, password, app handoff              |
+| `/admin/graphql`     | GraphQL for a verified admin session only                 |
+| `/admin/app-sign-in` | Browser-to-app sign-in page (`no-store`, `no-referrer`)   |
+| `/graphql`           | GraphQL for share links only (`uuid` + passcode headers)  |
+| `/s/*`               | Share-link galleries                                      |
+| `/`                  | Server 302 to `/admin`, so a proxy sees the admin request |
+| anything else        | The app's not-found page with a real 404                  |
+
+The admin token travels in `PICR-Authorization` (`adminCredentialHeader` in
+`shared/auth/adminAuth.ts`), never `Authorization`, so a proxy's Basic
+credentials pass through untouched and are ignored. Rules that are easy to
+break:
+
+- **Gates run before graphql-http.** `adminGraphqlGate` verifies the session
+  and `publicGraphqlGate` refuses any `PICR-Authorization` header (even empty)
+  as Express middleware, so a refused request is never parsed or executed. The
+  admin context reuses the gate's verified user and ignores `uuid` and the
+  passcode; the public context never reads an admin credential.
+- **Routing is case-sensitive** on the app and every router. Only the exact
+  lowercase `/admin` reaches admin code; `/ADMIN/graphql`, `/%61dmin`, `//admin`
+  and similar variants do not. `tests/api/adminRouting.unit.test.ts` covers
+  this with and without a base path.
+- **`Cache-Control: no-store`** on every response from both GraphQL endpoints
+  and the API 404s: responses vary by a custom header that shared caches do not
+  treat like `Authorization`, and urql sends queries as GET requests.
+- **The `/` redirect is a real HTTP redirect.** A client-side redirect never
+  reaches a proxy.
+- **Never log request headers.** Generic tooling redacts `Authorization` but
+  does not know `PICR-Authorization`.
 
 Admin namespace isolation must also account for routing case sensitivity:
 Express and its routers default to case-insensitive matching. An admin handler
@@ -593,7 +622,15 @@ must not accept `/ADMIN/...` outside a proxy's protected canonical `/admin`
 namespace. Proxy examples must cover both the bare `/admin` path and its
 descendants; Cloudflare Access's `/admin/*` wildcard excludes bare `/admin`.
 
-Native browser authorization uses `/app-sign-in` plus `/api/auth/native/*`.
+Proxy-isolation tests must distinguish proxy authentication from PICR
+authentication. Probe path variants with a valid PICR admin token but no proxy
+credentials (or from a denied address): PICR's own token check must not mask a
+bypass of the outer protection. Direct noncanonical paths must not resolve to
+admin handlers even when a valid PICR token is supplied.
+
+Native browser authorization uses `/admin/app-sign-in` plus
+`/admin/api/auth/native/*`; `/admin/api/auth/native/config` reports version 2
+for this layout.
 Codes are hashed, expire after 60 seconds, bind S256 PKCE and an exact callback,
 and are consumed transactionally under the source account lock. Exchange must
 recheck source-session revocation, auth version and current MFA policy before
@@ -694,12 +731,14 @@ password login and long-lived compatibility tokens are no longer accepted. See `
 
 ### Auth Methods
 
-1. **JWT** (Admin users): `Authorization: Bearer <token>` header
-2. **UUID** (Link users): `uuid: <uuid>` header
+1. **JWT** (Admin users): `PICR-Authorization: Bearer <token>` on
+   `/admin/graphql` only
+2. **UUID** (Link users): `uuid: <uuid>` header on `/graphql` only
 
-GraphQL context records both the effective principal and any structured
-public-link attempt. A valid JWT always wins. An invalid or expired JWT falls
-through to a valid UUID, matching the historical authentication order. Rejected
+Each endpoint has exactly one kind of principal (#150): the admin context never
+resolves a UUID, and the public context never reads a JWT. GraphQL context
+records the effective principal and, on `/graphql`, any structured public-link
+attempt. Rejected
 UUID attempts retain their internal reason so permissions do not infer auth
 provenance from raw header presence. `publicLinkInfo` must consume this
 request-level result rather than querying the link user independently.
@@ -1081,12 +1120,13 @@ flowchart TB
 
 ## Express Routes
 
-| Route                                  | Handler        | Purpose                 |
-| -------------------------------------- | -------------- | ----------------------- |
-| `POST /graphql`                        | `gqlServer`    | GraphQL API             |
-| `GET /image/:id/:size/:hash/:filename` | `imageRequest` | Serve images/thumbnails |
-| `GET /zip/:folderId/:hash/:filename`   | `zipRequest`   | Serve ZIP downloads     |
-| `GET /*`                               | `picrTemplate` | SPA with OpenGraph meta |
+| Route                                  | Handler          | Purpose                 |
+| -------------------------------------- | ---------------- | ----------------------- |
+| `GET, POST /admin/graphql`             | `adminGqlServer` | Admin GraphQL API       |
+| `GET, POST /graphql`                   | `gqlServer`      | Share-link GraphQL API  |
+| `GET /image/:id/:size/:hash/:filename` | `imageRequest`   | Serve images/thumbnails |
+| `GET /zip/:folderId/:hash/:filename`   | `zipRequest`     | Serve ZIP downloads     |
+| `GET /*`                               | `picrTemplate`   | SPA with OpenGraph meta |
 
 Authenticated inbound integrations use the `/api` namespace and return JSON
 errors. When an integration is disabled, do not register its route. Keep a
@@ -1120,7 +1160,7 @@ PICR's origin. `securityHeaders` sets `nosniff`, `X-Frame-Options: DENY`, and
 `frame-ancestors 'none'` on every response, and `sendCachedFile` replaces the CSP
 on every `/image` response with `sandbox; frame-ancestors 'none'`. Without the
 sandbox, an `.svg` or `.html` original opened as a top-level page would run
-script as PICR and could call `/api/auth/refresh` with the admin cookie. Raw
+script as PICR and could call `/admin/api/auth/refresh` with the admin cookie. Raw
 `File` rows are also sent with `Content-Disposition: attachment`; displayable
 originals (images including SVG, and video) stay inline because the lightbox and
 players embed them, and embedding ignores the response CSP. Do not route media

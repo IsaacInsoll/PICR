@@ -34,10 +34,11 @@ const signIn = async (page: Page) => {
 const trackAdminRequests = (page: Page) => {
   const adminRequests: string[] = [];
   page.on('request', (request) => {
-    const url = new URL(request.url());
-    if (url.pathname.startsWith('/api/auth/')) adminRequests.push(url.pathname);
-    if (url.pathname === '/graphql' && request.headers()['authorization'])
-      adminRequests.push(`${url.pathname} with an admin token`);
+    const { pathname } = new URL(request.url());
+    if (pathname === '/admin' || pathname.startsWith('/admin/'))
+      adminRequests.push(pathname);
+    else if (request.headers()['picr-authorization'] !== undefined)
+      adminRequests.push(`${pathname} with an admin token`);
   });
   return adminRequests;
 };

@@ -1,7 +1,8 @@
 import { lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { PublicLinkHomeRedirect } from './pages/PublicLinkHomeRedirect';
 import { adminFolderRoute, publicFolderRoute } from './helpers/folderRoutes';
+import { onAdminPage } from './helpers/pageSide';
 
 const Dashboard = lazy(() =>
   import('./pages/Dashboard').then((module) => ({
@@ -41,28 +42,42 @@ export interface FolderRouteParams {
 
 //note: if adding public paths not starting with `/s/:uuid/*` then edit getUUID below as urqlClient.ts depends on it
 export const Router = ({ loggedIn }: { loggedIn: boolean }) => {
+  // Only the admin side ever shows the login form; a share link's unknown
+  // page is just not found.
+  const showLogin = !loggedIn && onAdminPage();
   return (
     <Routes>
-      <Route path={publicFolderRoute} element={<ViewFolder />} />
-      <Route path="/s/:uuid" element={<PublicLinkHomeRedirect />} />
+      <Route path={publicFolderRoute} caseSensitive element={<ViewFolder />} />
+      <Route
+        path="/s/:uuid"
+        caseSensitive
+        element={<PublicLinkHomeRedirect />}
+      />
       {loggedIn ? (
         <>
-          <Route path={adminFolderRoute} element={<ViewFolder />} />
-          <Route path="/admin/settings/:tab?/:slug?" element={<Settings />} />
-          <Route path="/" element={<Navigate to="/admin" replace />} />
-          <Route path="/admin" element={<Dashboard />} />
+          <Route
+            path={adminFolderRoute}
+            caseSensitive
+            element={<ViewFolder />}
+          />
+          <Route
+            path="/admin/settings/:tab?/:slug?"
+            caseSensitive
+            element={<Settings />}
+          />
+          <Route path="/admin" caseSensitive element={<Dashboard />} />
         </>
       ) : null}
       <Route
         path="*"
         element={
-          loggedIn ? (
-            <PageNotFound />
-          ) : (
+          showLogin ? (
             <>
               <ParticleBackground />
               <LoginForm />
             </>
+          ) : (
+            <PageNotFound />
           )
         }
       />

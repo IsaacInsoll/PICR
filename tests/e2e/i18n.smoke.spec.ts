@@ -121,7 +121,7 @@ test('French browser locale covers public gallery, passcode, and login', async (
     // Language switcher soft-disabled (#84) — restore with the gallery action.
     // await expect(page.getByRole('combobox', { name: 'Langue' })).toBeVisible();
 
-    await page.goto('/route-that-should-hit-login', {
+    await page.goto('/admin/route-that-should-hit-login', {
       waitUntil: 'domcontentloaded',
     });
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
@@ -304,20 +304,20 @@ test('unsupported browser locale falls back to English and honors a Greek query 
   const failures = trackBrowserFailures(page);
 
   try {
-    await page.goto('/route-that-should-hit-login', {
+    await page.goto('/admin/route-that-should-hit-login', {
       waitUntil: 'domcontentloaded',
     });
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByText('Login to PICR')).toBeVisible();
     await expect(page.getByLabel('Username')).toBeVisible();
 
-    await page.goto('/route-that-should-hit-login?lng=el', {
+    await page.goto('/admin/route-that-should-hit-login?lng=el', {
       waitUntil: 'domcontentloaded',
     });
     await expect(page.locator('html')).toHaveAttribute('lang', 'el');
     await expect(page.getByText('Σύνδεση στο PICR')).toBeVisible();
 
-    await page.goto('/route-that-should-hit-login', {
+    await page.goto('/admin/route-that-should-hit-login', {
       waitUntil: 'domcontentloaded',
     });
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');

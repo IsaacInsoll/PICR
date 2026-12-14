@@ -25,7 +25,13 @@ export const createClient = (identity: ClientIdentity, sessionKey: string) => {
   const passcode =
     identity.kind === 'link' ? getPublicLinkPasscode(identity.uuid) : null;
   return new Client({
-    url: withBasePath('graphql'),
+    url: withBasePath(identity.kind === 'admin' ? 'admin/graphql' : 'graphql'),
+    // Admin queries always POST: an auth gateway in front of `/admin` (Authelia
+    // behind Caddy's forward_auth, nginx auth_request) copies the request URL
+    // into its own check, and a query in the URL overflows its header buffer
+    // (Authelia's default is 4 KB: HTTP 431). Admin responses are never
+    // cached, so GET gains nothing there (#150).
+    preferGetMethod: identity.kind === 'admin' ? false : 'within-url-limit',
     suspense: true,
     exchanges: [
       urqlCacheExchange,

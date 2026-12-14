@@ -44,7 +44,7 @@ export const picrTemplate = async (req: Request, res: Response) => {
   const strippedBase = picrConfig.baseUrl.slice(0, -1);
   const basePrefix = getBasePrefix();
   const requestPath = stripBasePrefix(req.originalUrl);
-  if (requestPath.split('?')[0] === '/app-sign-in') {
+  if (requestPath === '/admin/app-sign-in') {
     res.set('Cache-Control', 'no-store');
     res.set('Referrer-Policy', 'no-referrer');
   }
@@ -58,9 +58,14 @@ export const picrTemplate = async (req: Request, res: Response) => {
   };
 
   //FB messenger was adding `%E2%81%A9` to outgoing links so we need to strip that. - observed december 25th, 2024
+  // Before the 404 below, so a pasted share link still works.
   if (requestPath.endsWith('%E2%81%A9')) {
     return res.redirect(basePrefix + requestPath.replace('%E2%81%A9', ''));
   }
+
+  // The app's pages are the admin area and share links. Anything else gets
+  // the app's not-found page with a real 404, never the login form (#150).
+  if (!isAppPath(requestPath)) res.status(404);
 
   // Replace metadata on public links
   const sub = requestPath.split('/');
@@ -111,6 +116,10 @@ export const picrTemplate = async (req: Request, res: Response) => {
   }
   res.send(renderEscapedHtmlTemplate(cachedIndexHtml, fields));
 };
+
+/** Case-sensitive, like the routes: `/Admin` is not the admin area. */
+export const isAppPath = (path: string) =>
+  path === '/admin' || path.startsWith('/admin/') || /^\/s\/[^/]+/.test(path);
 
 const fieldDefaults: ITemplateFields = {
   title: 'PICR',

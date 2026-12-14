@@ -37,3 +37,11 @@ export const adminAuthErrorCodes = [
   'server_error',
 ] as const;
 export type AdminAuthErrorCode = (typeof adminAuthErrorCodes)[number];
+
+/**
+ * The header carrying an admin access token (`Bearer <token>`) or an
+ * enrollment challenge (`Enrollment <challenge>`). Not `Authorization`, so a
+ * reverse proxy's own Basic credentials pass through untouched (#150). Header
+ * names are case-insensitive; Node lowercases them.
+ */
+export const adminCredentialHeader = 'picr-authorization';
