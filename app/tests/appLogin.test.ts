@@ -162,7 +162,7 @@ describe('browser app sign-in', () => {
       expect(saveLoginDetails).not.toHaveBeenCalled();
     };
 
-    it('recognises PICR before 1.9 by its config at the former path', async () => {
+    it('recognises PICR before 1.8.2 by its config at the former path', async () => {
       fetchMock
         .mockReset()
         .mockResolvedValueOnce(page())
@@ -201,7 +201,7 @@ describe('browser app sign-in', () => {
         page(),
       ],
       [
-        'a web page, then PICR 1.9 not knowing the former path',
+        'a web page, then PICR 1.8.2 not knowing the former path',
         page(404),
         response({ error: 'Not found' }, 404),
       ],

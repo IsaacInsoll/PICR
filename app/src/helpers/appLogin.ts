@@ -26,7 +26,7 @@ async function checkServerConfig(server: string): Promise<void> {
       error.code !== 'invalid_response'
     )
       throw error;
-    // PICR before 1.9 has no `/admin/api` and answers it with its web page.
+    // PICR before 1.8.2 has no `/admin/api` and answers it with its web page.
     // Its config at the former path identifies it; the app never signs in there.
     const legacy = await nativeAuthRequest(
       server,

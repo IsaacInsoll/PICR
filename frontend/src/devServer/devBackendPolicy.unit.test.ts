@@ -71,7 +71,7 @@ describe('dev auth request policy', () => {
       '/admin',
       '/admin/apix',
       '/',
-      // The pre-1.9 routes: the dev server no longer forwards them.
+      // The pre-1.8.2 routes: the dev server no longer forwards them.
       '/api/auth/login',
     ]) {
       expect(devAuthRequestPolicy('POST', path, '')).toBe('not_auth');

@@ -4,7 +4,7 @@ Admin web authentication uses JSON POST endpoints under `/admin/api/auth/`. The
 handwritten HTTP contract is `shared/auth/adminAuth.ts`. Public links keep their
 UUID/passcode flow on `/graphql`. Admin GraphQL is `/admin/graphql`, takes the
 access token as `PICR-Authorization: Bearer <token>` and does not consume the
-refresh cookie. Since 1.9 (#150) every admin route lives under `/admin` and the
+refresh cookie. Since 1.8.2 (#150) every admin route lives under `/admin` and the
 token never uses `Authorization`, so a reverse proxy can guard `/admin` with its
 own authentication, including Basic Auth. Media URLs retain the existing content-hash access model.
 

@@ -3,7 +3,7 @@ title: Protect the admin area
 description: Put a password, login gateway, or IP allowlist in front of PICR's admin area with your reverse proxy, while galleries stay public.
 ---
 
-From PICR 1.9, everything an administrator uses lives under `/admin`: the web interface, sign-in, and the admin API. Galleries, share links, and image and download links live elsewhere. One reverse-proxy rule can therefore add a second layer in front of the admin area, such as a password prompt, a login gateway, or an IP allowlist, without your clients ever seeing it.
+From PICR 1.8.2, everything an administrator uses lives under `/admin`: the web interface, sign-in, and the admin API. Galleries, share links, and image and download links live elsewhere. One reverse-proxy rule can therefore add a second layer in front of the admin area, such as a password prompt, a login gateway, or an IP allowlist, without your clients ever seeing it.
 
 PICR's own sign-in, including [two-factor authentication](/PICR/operations/account-security/), still applies behind the proxy. The proxy is an extra layer, not a replacement.
 
@@ -62,7 +62,7 @@ Do not log request headers at the proxy. PICR's admin token travels in the `PICR
 
 ## Tested recipes
 
-The recipes below were tested against PICR 1.9 with these versions: Caddy 2.11, nginx 1.30, Traefik 3.8, Nginx Proxy Manager 2.17, and Authelia 4.39 behind Caddy. Each test signed in through the proxy, renewed the session, browsed the admin area, and confirmed that gallery visitors saw no prompt. Requests that carried valid PICR credentials but no proxy credentials, or came from a refused address, were rejected in every spelling tried.
+The recipes below were tested against the code released in PICR 1.8.2, with these versions: Caddy 2.11, nginx 1.30, Traefik 3.8, Nginx Proxy Manager 2.17, and Authelia 4.39 behind Caddy. Each test signed in through the proxy, renewed the session, browsed the admin area, and confirmed that gallery visitors saw no prompt. Requests that carried valid PICR credentials but no proxy credentials, or came from a refused address, were rejected in every spelling tried.
 
 Other proxies, and services such as Cloudflare Access, apply the same rule: protect `/admin` and `/admin/`, leave the rest public. Those were not tested.
 

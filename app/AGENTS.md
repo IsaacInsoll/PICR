@@ -263,13 +263,13 @@ and refresh at `admin/api/auth/*` (`nativeAuthPath`), GraphQL at
 travels in `PICR-Authorization` (`adminCredentialHeader`), never
 `Authorization`, which a reverse proxy may use for its own credentials. Media
 URLs (`/image/...`) are public and need no token. Do not add fallbacks to the
-pre-1.9 paths; the app follows the server.
+pre-1.8.2 paths; the app follows the server.
 
 Server compatibility comes from `native/config` (`checkServerConfig` in
 `appLogin.ts`; this app speaks version 2). Only a genuine PICR reply may say
 which side to update: a lower version means "update PICR", a higher one
-"update the app". PICR before 1.9 answers `/admin/api/...` with its web page,
-so on a non-JSON reply the app asks the pre-1.9 `api/auth/native/config` once,
+"update the app". PICR before 1.8.2 answers `/admin/api/...` with its web page,
+so on a non-JSON reply the app asks the pre-1.8.2 `api/auth/native/config` once,
 only to recognise an old PICR (`{"version":1}`), never to sign in there.
 Anything else ambiguous (a proxy page, another site, a network failure, a
 proxy refusing the app's code exchange after the browser got through) is a

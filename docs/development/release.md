@@ -92,7 +92,7 @@ publishing a GitHub release.
 
 ### Admin-area proxy re-test
 
-Since 1.9 (#150), the customer page
+Since 1.8.2 (#150), the customer page
 `docs/src/content/docs/operations/protect-admin.md` tells administrators they can
 protect PICR's admin area with one reverse-proxy rule for `/admin` and
 `/admin/`. Repeat the proxy test before releasing any change to admin routing,
@@ -123,7 +123,7 @@ path prefix. Check:
    page is open: PICR keeps its session, and a reload goes through the gateway
    and returns to the same page.
 
-Update the tested versions on the customer page. The 1.9 run is how two
+Update the tested versions on the customer page. The first run (for 1.8.2) is how two
 non-obvious requirements were found: admin GraphQL must use POST (Authelia's
 4 KB header buffer rejected GET queries with HTTP 431, because Caddy's
 `forward_auth` copies the URL), and Nginx Proxy Manager needs the access rule in

@@ -580,7 +580,7 @@ with 15-minute access tokens and rotating refresh tokens. JWT verification also
 rejects previously issued long-lived compatibility tokens, so upgrading the
 server requires upgrading older mobile apps.
 
-Since 1.9 (#150), everything an administrator uses lives under `/admin`, so a
+Since 1.8.2 (#150), everything an administrator uses lives under `/admin`, so a
 reverse proxy rule for `/admin` and `/admin/*` protects all of it:
 
 | Route                | Serves                                                    |

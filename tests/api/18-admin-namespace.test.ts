@@ -106,7 +106,7 @@ test('admin sign-in works with a proxy Basic header and sets its cookie under /a
   expect(response.headers.get('set-cookie')).toContain('Path=/admin/api/auth');
 });
 
-test('the pre-1.9 routes are gone', async () => {
+test('the pre-1.8.2 routes are gone', async () => {
   for (const path of ['api/auth/login', 'api/auth/refresh']) {
     const response = await fetch(testUrl + path, {
       method: 'POST',

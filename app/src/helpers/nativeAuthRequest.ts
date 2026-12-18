@@ -24,7 +24,7 @@ export class NativeAuthError extends Error {
     super(code);
   }
 }
-/** PICR's admin sign-in endpoints, under `/admin` since 1.9 (#150). */
+/** PICR's admin sign-in endpoints, under `/admin` since 1.8.2 (#150). */
 export const nativeAuthPath = (path: string) => `admin/api/auth/${path}`;
 
 export async function nativeAuthRequest(
@@ -91,11 +91,11 @@ export function nativeAuthErrorMessage(error: unknown): string {
     return 'Unable to finish signing in. Please try again.';
   switch (error.code) {
     case 'server_upgrade_required':
-      return 'Your server runs an older version of PICR. Update PICR on your server to version 1.9 or later, then try again.';
+      return 'Your server runs an older version of PICR. Update PICR on your server to version 1.8.2 or later, then try again.';
     case 'app_upgrade_required':
       return 'Your server runs a newer version of PICR than this app supports. Update the PICR app, then try again.';
     case 'invalid_response':
-      return 'The reply did not come from a compatible PICR server. Check the server address, any proxy in front of PICR, and that the server runs PICR 1.9 or later.';
+      return 'The reply did not come from a compatible PICR server. Check the server address, any proxy in front of PICR, and that the server runs PICR 1.8.2 or later.';
     case 'network_error':
       return 'Unable to reach your server. Check the server address, your connection, and any proxy in front of PICR, then try again.';
     case 'invalid_server':

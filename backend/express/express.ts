@@ -50,7 +50,7 @@ export const expressServer = () => {
     res.on('finish', () => drainOnViewScanRequests(req));
     return gqlServer(req, res, next);
   });
-  // Unknown API paths, including the pre-1.9 `/api/auth/*`, are JSON 404s.
+  // Unknown API paths, including the pre-1.8.2 `/api/auth/*`, are JSON 404s.
   router.use(['/admin/api', '/api'], noStore, (_req, res) =>
     res.status(404).json({ error: 'Not found' }),
   );
