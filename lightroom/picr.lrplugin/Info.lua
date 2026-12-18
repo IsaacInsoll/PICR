@@ -9,7 +9,7 @@ return {
   VERSION = {
     major = 1,
     minor = 8,
-    revision = 1,
+    revision = 2,
   },
   LrLibraryMenuItems = {
     {
