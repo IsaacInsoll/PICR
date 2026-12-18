@@ -70,6 +70,7 @@ runs:
         exit-code: '1'
         format: json
         output: trivy-amd64.json
+        trivyignores: .trivyignore
         timeout: 15m
       env:
         TRIVY_IMAGE_SRC: docker
@@ -109,6 +110,7 @@ runs:
         exit-code: '1'
         format: json
         output: trivy-arm64.json
+        trivyignores: .trivyignore
         timeout: 15m
       env:
         TRIVY_IMAGE_SRC: docker

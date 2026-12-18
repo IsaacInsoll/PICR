@@ -555,6 +555,13 @@ plus PICR's own hash and verify path), because a broken Argon2id on either
 architecture would lock every administrator out after upgrading. The weekly `image-security.yml` workflow scans both published
 `latest` images on both architectures and also reports unfixed HIGH/CRITICAL
 findings. Scan reports are workflow artifacts, not committed files.
+Both publish scans read the root `.trivyignore`, for temporary exceptions
+only: each entry carries its reason and an `exp:` date, after which it blocks
+again. Use one when the fix exists upstream but cannot reach an image yet (for
+example, Alpine's aarch64 repository lagging x86_64), and the published release
+already ships the same package, so the new image is no worse. Remove the entry
+once the fix is available. A rerun of a failed release job uses the workflow
+and `.trivyignore` from the release tag, so a new exception needs a new release.
 Keep the production npm audit steps in `build.yml` as well: the compiled browser
 bundle has no installed frontend package tree for an image scanner to inventory,
 so scanning the container alone does not cover frontend dependency advisories.
