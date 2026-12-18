@@ -1,0 +1,6 @@
+# Editors: save with Unix (LF) line endings. Git (.gitattributes) only controls
+# what it writes on checkout; this stops a Windows editor saving CRLF.
+root = true
+
+[*]
+end_of_line = lf

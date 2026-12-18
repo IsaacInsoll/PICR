@@ -172,6 +172,21 @@ with `--json`: newer GitHub CLI versions reject that combination.
 - Temporary implementation plans and working notes belong under `.scratch/`, not in the generated documentation.
 - Agent-specific repository instructions and recurring AI workflow guidance belong in the relevant `AGENTS.md`.
 
+## Line Endings
+
+The repository uses Unix (LF) line endings everywhere, including for
+developers on Windows: shell scripts with Windows (CRLF) line endings fail in
+Bash with errors such as `set: pipefail: invalid option name`.
+`.gitattributes` (`* text=auto eol=lf`) makes git write LF on checkout, and
+`.editorconfig` tells editors to save LF. Git hides a CRLF working copy of an
+LF file, so `git status` can look clean while a script is broken.
+`npm run check:line-endings` (run by `npm run check` and the app release
+preflight) lists such files; `npm run fix:line-endings` converts them back
+without touching anything else. It then re-adds only the files whose content
+matches the staged copy: git caches each file's size and otherwise keeps
+reporting a converted file as modified, and real uncommitted edits must never
+be staged.
+
 ## IDE Project Files
 
 - `.idea/` is ignored by git. JetBrains IDE files such as `.idea/dataSources.xml` may exist locally, but they are not shared with other machines unless the ignore rules are deliberately changed or files are explicitly force-added.

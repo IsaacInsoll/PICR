@@ -1,3 +1,8 @@
+# PICR uses Unix (LF) line endings everywhere, including on Windows checkouts:
+# shell scripts with CRLF line endings fail in Bash. Binary files are detected
+# automatically. See scripts/line-endings.mjs.
+* text=auto eol=lf
+
 # Shell scripts copied into the Linux image must keep LF endings, even when
 # a Windows checkout uses core.autocrlf=true.
 *.sh text eol=lf
