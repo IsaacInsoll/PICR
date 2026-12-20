@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  minAdminPasswordLength,
+  maxAdminPasswordLength,
+} from '@shared/auth/adminAuth.js';
 
 //from https://github.com/colinhacks/zod/issues/2985
 const castStringToBool = z
@@ -101,8 +105,14 @@ export const envSchema = z.object({
     (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
     z
       .string()
-      .min(8, 'ADMIN_PASSWORD must be at least 8 characters')
-      .max(1024, 'ADMIN_PASSWORD must be at most 1024 characters')
+      .min(
+        minAdminPasswordLength,
+        `ADMIN_PASSWORD must be at least ${minAdminPasswordLength} characters`,
+      )
+      .max(
+        maxAdminPasswordLength,
+        `ADMIN_PASSWORD must be at most ${maxAdminPasswordLength} characters`,
+      )
       .optional(),
   ),
 

@@ -22,6 +22,8 @@ export interface AuthenticatorSetup {
 
 /** Longest admin password accepted anywhere, checked before any hashing. */
 export const maxAdminPasswordLength = 1024;
+/** Minimum length for a newly set admin password; existing logins are unchanged. */
+export const minAdminPasswordLength = 8;
 
 export const adminAuthErrorCodes = [
   'refresh_in_progress',

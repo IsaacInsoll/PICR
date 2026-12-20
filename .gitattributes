@@ -1,0 +1,4 @@
+# Shell scripts copied into the Linux image must keep LF endings, even when
+# a Windows checkout uses core.autocrlf=true.
+*.sh text eol=lf
+backend/scripts/picr-admin text eol=lf

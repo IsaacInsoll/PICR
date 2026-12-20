@@ -7,6 +7,7 @@ set -eu
 
 mkdir -p ./dist
 cp ./backend/package*.json ./dist/
+cp ./backend/scripts/picr-admin ./dist/picr-admin
 node -p "require('./package.json').version" > ./dist/version.txt
 
 mkdir -p ./dist/backend/db/drizzle

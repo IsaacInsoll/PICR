@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { generateAdminPassword } from '../auth/generatedPassword.js';
 import { and, eq, isNotNull, ne } from 'drizzle-orm';
 import { hashPassword, verifyPassword } from '../auth/passwordHash.js';
 import { PasswordBusyError } from '../auth/passwordLimiter.js';
@@ -17,12 +17,10 @@ export const envPassword = async (): Promise<boolean> => {
   return true;
 };
 
-const generatePassword = () => randomBytes(18).toString('base64url');
-
 const createInitialAdmin = async () => {
   const username = picrConfig.adminUsername ?? defaultCredentials.username;
   const fromEnv = picrConfig.adminPassword;
-  const password = fromEnv ?? generatePassword();
+  const password = fromEnv ?? generateAdminPassword();
 
   await db.insert(dbUser).values({
     name: 'PICR Admin',

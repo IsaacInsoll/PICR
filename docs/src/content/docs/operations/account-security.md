@@ -79,29 +79,63 @@ Serve PICR over HTTPS and keep `BASE_URL` set to its public URL, including any p
 
 ## Local administrator recovery
 
-If an administrator loses both their authenticator and recovery codes, an operator with server access can reset that account's 2FA. This is a local administrative operation, not a public endpoint.
+If you have forgotten an administrator password, or lost an authenticator and its recovery codes, an operator with server access can reset the password, 2FA, or both:
 
-For a running Docker container:
+```sh
+docker exec -it <picr-container> picr-admin recover
+```
+
+Replace `<picr-container>` with the application container's name. With Docker Compose:
+
+```sh
+docker compose exec picr picr-admin recover
+```
+
+Replace the first `picr` if your Compose service has a different name. From a source checkout, run at the repository root:
+
+```sh
+npm --prefix backend run auth:recover
+```
+
+The wizard selects the administrator automatically when exactly one enabled administrator exists. With multiple administrators, it lists usernames and asks you to rerun with `--username <exact-username>`. Public gallery links are excluded; disabled and deleted accounts cannot be recovered.
+
+1. Choose whether to reset the password. The default is **yes**; choose **no** for 2FA-only recovery.
+2. Enter a new password twice, or press **Enter** at the new-password prompt to generate one. Typed input is hidden and must contain 8–1,024 characters. Invalid or mismatched passwords can be retried. A generated password is displayed once **after recovery succeeds**; save it then.
+3. If the account has 2FA enabled, choose whether to reset its authenticator and recovery codes. The default is **no**.
+4. Review the summary and confirm with **yes**. Choosing neither operation, declining confirmation, or pressing **Ctrl+C** before confirmation leaves the account unchanged.
+
+Every successful recovery signs that account out on all devices and invalidates pending sign-ins. A 2FA-only recovery preserves the password; a password-only recovery preserves the authenticator and recovery codes. Galleries, public links, passcodes, permissions, and other accounts are unchanged. `ADMIN_PASSWORD` sets the initial password only when the database has no users; changing it does not recover an existing account.
+
+Server-wide 2FA enforcement stays enabled. After resetting 2FA, sign in and enroll a new authenticator if required. To explicitly disable the requirement for **all administrators**, add `--disable-policy`. This requires resetting a root-scoped administrator's 2FA and typing that administrator's username at the final confirmation. It does not remove other administrators' authenticators.
+
+Recovery does not need the old password or MFA encryption key, even if the key file is unreadable. If PICR cannot stay running because the key configuration is broken, a Compose installation whose database has already been migrated by the current version can run a temporary recovery container:
+
+```sh
+docker compose run --rm --no-deps picr picr-admin recover
+```
+
+The database service must be running. Restore the original key/configuration to use existing authenticators, or configure a new key and recover affected accounts before enrolling again.
+
+A restart is normally unnecessary. If previous failed logins triggered **too many attempts**, wait for expiry or restart only the PICR application container. Recovery cannot clear login blocks in the running server's memory.
+
+### Automation
+
+Use the same `picr-admin recover` command with `--username <name> --confirm <same-name>` and one or both of:
+
+- `--password-stdin`: read a new password from one line of standard input, allowing an optional trailing newline.
+- `--reset-2fa`: remove that account's authenticator and recovery codes.
+
+These options skip all prompts. `--disable-policy` also requires `--reset-2fa` and a root-scoped administrator. Supply passwords through a secret manager or protected file, never a command-line argument. Use `docker exec -i` or `docker compose exec -T` when piping input. `picr-admin --help` lists the available command and options.
+
+:::note[Changed in PICR 1.8.3]
+`picr-admin recover` replaced the earlier 2FA-only reset command, and added password recovery. On older releases, reset 2FA with:
 
 ```sh
 docker exec <picr-container> node server/backend/scripts/resetAdminMfa.js --username admin --confirm admin
 ```
 
-Replace both `admin` values with the exact administrator username. For a source checkout:
-
-```sh
-npm --prefix backend run auth:reset -- --username admin --confirm admin
-```
-
-The command removes that account's authenticator and recovery codes, invalidates its sessions and pending login challenges, and logs the reset. It preserves the password and server-wide enforcement setting. If enforcement is enabled, the account must enroll again before accessing normal administrator functions.
-
-If the configured key file is missing, fix the mount or unset both MFA key variables before running recovery. For Docker, command-specific overrides let the recovery process start without changing the running server configuration:
-
-```sh
-docker exec -e MFA_ENCRYPTION_KEY= -e MFA_ENCRYPTION_KEY_FILE= <picr-container> node server/backend/scripts/resetAdminMfa.js --username admin --confirm admin --disable-policy
-```
-
-`--disable-policy` explicitly turns off the server-wide requirement and is allowed only when recovering a root-scoped administrator. It does not disable 2FA on other enrolled accounts. Restore the original encryption key to recover those accounts, or reset them individually. For a source checkout, unset the variables in your environment and `.env` file first.
+Replace both `admin` values with the exact username. That command needs a readable MFA key configuration and cannot reset a password; upgrade to recover a forgotten password.
+:::
 
 ## First enrollment and rollback
 

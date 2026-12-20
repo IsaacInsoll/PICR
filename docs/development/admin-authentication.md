@@ -50,6 +50,23 @@ and changes the authentication version. The local reset tool is the explicit
 operator-controlled exception. It preserves server policy unless a root-scoped
 admin is explicitly recovered with `--disable-policy`.
 
+`picr-admin recover` (`backend/scripts/admin.ts`, or `auth:recover` in a source
+checkout) is the single local recovery wizard from 1.8.3. It can reset the password,
+2FA, or both, and loads only dotenv/database configuration so a missing MFA
+key cannot block recovery. `backend/auth/adminRecovery.ts` hashes outside the
+transaction, locks the user and server options, rechecks the selected security
+snapshot, and changes credentials/authentication version atomically with session
+revocation. `revokeAdminSessions` removes login challenges and pending native
+authorizations for all callers. Disabling server-wide enforcement requires an
+explicit option while resetting a root-scoped administrator's 2FA, with a typed
+username confirmation. Ordinary recovery uses a yes/no confirmation.
+Generated passwords are displayed once after a successful commit, outside the
+audit logger. Driver error causes are reported without ORM queries/parameters
+or connection credentials. No migrations or server startup jobs run in recovery.
+Login rate limits remain in the HTTP process; wait for expiry or restart PICR
+if a recovered account remains blocked. The old `auth:reset`/`resetAdminMfa.js`
+entry points were intentionally removed in 1.8.3; no compatibility aliases remain.
+
 The companion app uses browser authentication and replaces saved passwords
 with SecureStore sessions. Native callers use `x-picr-client: native`; refresh tokens are returned
 in responses and supplied in refresh/logout request bodies for SecureStore use.

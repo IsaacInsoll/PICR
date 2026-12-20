@@ -269,8 +269,9 @@ test('admin TOTP enrollment, recovery, enforcement and rotating sessions', async
     await promisify(execFile)('docker', [
       'exec',
       'test-picr',
-      'node',
-      'server/backend/scripts/resetAdminMfa.js',
+      'picr-admin',
+      'recover',
+      '--reset-2fa',
       '--username',
       username,
       '--confirm',

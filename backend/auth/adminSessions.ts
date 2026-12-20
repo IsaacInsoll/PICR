@@ -1,7 +1,7 @@
 import type { AdminAuthErrorCode } from '@shared/auth/adminAuth.js';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
-import { and, eq, gt, lt } from 'drizzle-orm';
+import { and, eq, gt, lt, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import {
   db,
@@ -240,6 +240,17 @@ export async function revokeAdminSessions(
     .set({ revoked: true })
     .where(eq(dbAuthSession.userId, userId));
   await tx.delete(dbAuthChallenge).where(eq(dbAuthChallenge.userId, userId));
+  await tx
+    .delete(dbNativeAuthorization)
+    .where(
+      inArray(
+        dbNativeAuthorization.sessionId,
+        tx
+          .select({ id: dbAuthSession.id })
+          .from(dbAuthSession)
+          .where(eq(dbAuthSession.userId, userId)),
+      ),
+    );
 }
 
 // Replay detection covers the last 28 days. Older hashes are removed even for active sessions; unknown tokens still fail authentication.

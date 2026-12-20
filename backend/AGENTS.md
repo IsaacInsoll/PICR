@@ -646,6 +646,33 @@ the verification transaction so rolling back an invalid code retains the count.
 `initDb()` returns its underlying pool for short-lived CLI tools to close. The
 server owns its long-lived pool. MFA secrets use a separate environment/file key.
 
+Local recovery commands run in a separate process from the HTTP server.
+`auth/loginRateLimit.ts` keeps login blocks in an in-memory map, so changing
+credentials from a CLI cannot clear a block in the running server. Recovery
+instructions must tell operators who remain rate-limited to wait for the block
+to expire or restart the PICR application container; a database reset does not
+clear that map.
+
+Local administrator recovery is `picr-admin recover` in the image, implemented
+by `scripts/admin.ts` (`auth:recover` for source checkouts). It deliberately loads
+only dotenv and DATABASE_URL, not `configFromEnv`: recovery must work with a
+missing or unreadable MFA key file. The wizard can reset a password, 2FA, or both;
+all paths use `auth/adminRecovery.ts`. The old `auth:reset`/`resetAdminMfa.js`
+entry points were removed from 1.8.3 by explicit project-owner decision.
+Session revocation centrally deletes pending native authorizations as well as
+login challenges. Interactive password entry uses readline with a muted output
+stream and history disabled; generated passwords are displayed only after a
+successful commit, never through the audit logger.
+Visible questions must pass their label to `readline.question()` itself:
+writing a label separately and asking an empty question lets readline's redraw
+erase it. Only hidden questions write their label directly while muting redraws.
+
+Drizzle's `DrizzleQueryError.message` includes SQL and bound parameters, which
+can include password hashes. Operator-facing recovery errors should expose
+useful underlying database cause messages/codes without dumping the query,
+parameters, or connection credentials. Do not assume an arbitrary ORM error's
+`message` is safe just because the underlying driver is `pg`.
+
 ### Password Storage and Signing Key
 
 Admin passwords are Argon2id through Node's built-in `crypto.argon2`

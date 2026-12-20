@@ -8,6 +8,12 @@ For expected configuration and runtime status, also see
 [Scan your media library](/PICR/operations/scanning/), and
 [Media and thumbnails](/PICR/operations/media-and-thumbnails/).
 
+## Forgotten administrator password
+
+Use the [local recovery wizard](/PICR/operations/account-security/#local-administrator-recovery). It selects a sole administrator automatically and can also reset the account's authenticator and recovery codes. You need access to the server or application container. Setting `ADMIN_PASSWORD` again does not change an existing password.
+
+If recovery succeeds but login is still rate-limited, wait for the block to expire or restart the PICR application container.
+
 ## Thumbnails not showing / permission denied errors
 
 **Symptoms:**

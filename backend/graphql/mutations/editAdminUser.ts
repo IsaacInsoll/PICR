@@ -2,6 +2,7 @@ import { contextPermissions } from '../../auth/contextPermissions.js';
 import { GraphQLError } from 'graphql/error/index.js';
 import { hashPassword, maxPasswordLength } from '../../auth/passwordHash.js';
 import { PasswordBusyError } from '../../auth/passwordLimiter.js';
+import { minAdminPasswordLength } from '@shared/auth/adminAuth.js';
 
 import {
   GraphQLBoolean,
@@ -39,8 +40,10 @@ const resolver: PicrResolver<object, MutationEditAdminUserArgs> = async (
 
   const pass = params.password;
   const username = params.username;
-  if (pass && pass.length < 8) {
-    throw new GraphQLError('Password must be at least 8 characters long');
+  if (pass && pass.length < minAdminPasswordLength) {
+    throw new GraphQLError(
+      `Password must be at least ${minAdminPasswordLength} characters long`,
+    );
   }
   if (pass && pass.length > maxPasswordLength) {
     throw new GraphQLError(

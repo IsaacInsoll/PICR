@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cd /home/node/app
+exec node ./server/backend/scripts/admin.js "$@"

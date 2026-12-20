@@ -33,7 +33,9 @@ COPY --chown=node:node ./dist ./
 
 # Runtime starts with node directly. Do not ship npm's separate dependency tree.
 USER root
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx && \
+    cp /home/node/app/picr-admin /usr/local/bin/picr-admin && \
+    chmod 755 /usr/local/bin/picr-admin
 USER node
 
 ENV NODE_ENV=production
