@@ -86,6 +86,37 @@ republish images automatically. Publishing and scheduled scans do not claim
 that unreported severities or vulnerabilities absent from the advisory database
 are safe.
 
+### Check the image release gate locally
+
+Run `npm run security:images` before a release to build and scan fresh PICR and
+Ping images for both `linux/amd64` and `linux/arm64`. Use
+`npm run security:images -- picr` or `npm run security:images -- ping` to check
+only one image. Nothing is published, tagged as a release, or pushed.
+
+The command requires installed development/build dependencies, Docker access,
+Buildx, and support for both architectures in the selected builder. On an amd64
+host, enable arm64 emulation once if needed:
+
+```sh
+docker run --privileged --rm tonistiigi/binfmt --install arm64
+```
+
+The script rebuilds the main application's artifacts when checking PICR, uses
+`--pull --no-cache` for every image build, and reads the Trivy version from the
+publish action. It runs the same password-hashing verification as publication
+on both PICR architectures. Its vulnerability gate matches publication's
+fixable HIGH/CRITICAL OS and library checks, but deliberately uses no exceptions
+from `.trivyignore`. A pass confirms this gate with the current package
+repositories and advisory database; it is not a promise about future releases
+or proof that there are no lower-severity or unfixed findings.
+
+Logs, JSON reports, and `results.tsv` are saved under an individual run directory
+in `.scratch/image-security/`. Trivy's database is cached in the Docker volume
+`picr-local-trivy-cache`. The four built images stay local under
+`picr-local-security:{amd64,arm64}` and
+`picr-ping-local-security:{amd64,arm64}`. Keep this command aligned with
+`.github/actions/publish-image/action.yml` when changing the release gate.
+
 The main build also audits the backend, frontend, and Ping lockfiles with
 `--omit=dev --audit-level=high`. This catches browser dependencies whose package
 metadata is lost when Vite bundles the frontend, as well as server dependency
@@ -149,10 +180,18 @@ Compatibility review for this update:
 
 The backend production audit is clean after the December update. Its development
 audit still reports four moderate entries for Drizzle Kit's deprecated
-esbuild-kit loader and nested esbuild, plus cross-spawn's Windows command
-injection advisories in development dependencies. The esbuild advisory concerns
+esbuild-kit loader and nested esbuild. The esbuild advisory concerns
 its development HTTP server, which PICR does not expose through this migration
 tool. Keep the supported Drizzle Kit version rather than accepting npm's
 suggested downgrade to 0.18.1 or forcing a different esbuild API into its old
 loader. Revisit when the upstream tool removes that dependency. Audit the
-production install separately with `--omit=dev`.
+production install separately with `--omit=dev`. Keep this accepted tooling risk
+until a stable Drizzle Kit 1.0 release provides a supported upgrade path; do not
+switch to a prerelease solely to clear the audit.
+
+The documentation build also has an accepted tooling risk in Astro's SVGO /
+css-select / css-what dependency chain. The site is generated locally or in
+GitHub Actions and published as static files. Wait for supported upstream
+versions that adopt patched css-what; do not add custom major-version overrides
+or downgrade Astro/Starlight merely to clear the audit. Revisit this decision
+if the build starts processing untrusted content or the deployment model changes.

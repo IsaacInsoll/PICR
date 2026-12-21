@@ -2,10 +2,3 @@
 # Each entry needs a reason and an expiry (`exp:`): once expired, Trivy reports
 # the finding again and publishing blocks as usual. The weekly image-security
 # workflow does not read this file, so it keeps reporting these findings.
-
-# busybox heap overflow in wget FTP resume. Alpine 3.25 fixed it (1.38.0-r12) on
-# 2026-12-17 for x86_64, but its aarch64 repository was still on 1.38.0-r9 on
-# 2026-12-18, so arm64 images cannot get the fix yet. PICR never uses busybox
-# wget, and the published 1.8.0 images already ship r9 on both architectures.
-# Remove this entry once aarch64 has r12 or later.
-CVE-2026-124747 exp:2027-01-15
