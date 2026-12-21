@@ -23,7 +23,7 @@
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.45.2",
     "exif-reader": "^2.0.3",
-    "expo-server-sdk": "^4.0.0",
+    "expo-server-sdk": "^8.0.0",
     "express": "^5.2.1",
     "fast-xml-parser": "^5.12.1",
     "graphql": "^16.14.2",

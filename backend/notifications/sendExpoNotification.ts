@@ -87,11 +87,11 @@ export const sendExpoNotifications = async (
 };
 
 const checkReceipts = async (receiptIds: ExpoPushReceiptId[]) => {
-  const receipts = await expo.getPushNotificationReceiptsAsync(receiptIds);
-  logger.info(
-    `Checking Expo push receipts for ${receiptIds.length} receipt id(s)`,
-  );
   try {
+    const receipts = await expo.getPushNotificationReceiptsAsync(receiptIds);
+    logger.info(
+      `Checking Expo push receipts for ${receiptIds.length} receipt id(s)`,
+    );
     for (const receiptId in receipts) {
       const receipt = receipts[receiptId];
       if (receipt.status === 'ok') {

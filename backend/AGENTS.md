@@ -1137,6 +1137,18 @@ flowchart TB
 
 ### Expo Push
 
+The backend uses `expo-server-sdk` 8 with Node's native `fetch`. It requires
+Node 22.12+ and ESM; PICR's pinned Node 24 runtime and NodeNext backend satisfy
+both. Do not restore the removed `useFcmV1` option or pass a Node HTTP Agent as
+`httpAgent` (the SDK now expects a fetch dispatcher). Push access tokens remain
+optional unless push security is enabled for the Expo project.
+
+Transport compatibility tests should exercise the real SDK with a mocked global
+`fetch`, so they cover message serialization, tickets, receipts, and request
+errors without contacting Expo or sending real notifications. Keep receipt
+requests inside their error handler: the delayed callback must log transport
+failures rather than create an unhandled rejection.
+
 ```typescript
 // User devices have notificationToken
 // Deep links: https:// → picr:// for app routing
@@ -1290,6 +1302,11 @@ log('info', 'Server started', true);
 ---
 
 ## Validation Commands
+
+Before changing backend dependencies, check `node --version` and `npm --version`
+in the same shell that will run the install. A fresh subsystem shell can select
+a different Node version from an earlier repository-root shell; explicitly
+select the root `.nvmrc` version before installing or regenerating a lockfile.
 
 Run these after backend changes:
 
