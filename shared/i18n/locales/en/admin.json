@@ -144,6 +144,11 @@
     }
   },
   "links": {
+    "qrCopy": "Copy",
+    "qrSave": "Save image",
+    "qrUnsaved": "Save the link before sharing this QR code.",
+    "qrCopyUnavailable": "Image copying is unavailable. Use Save image instead.",
+    "viewQr": "View QR code",
     "columns": {
       "link": "Link",
       "comments": "Comments",
@@ -165,7 +170,7 @@
     "empty": "No public links found",
     "search": "Search public links",
     "copied": "Public link copied",
-    "copy": "Copy public link",
+    "copy": "Copy link",
     "copyFailed": "Couldn't copy link, copy it manually",
     "mode": {
       "label": "Link mode",

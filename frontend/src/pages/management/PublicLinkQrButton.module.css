@@ -1,0 +1,28 @@
+.code {
+  display: block;
+  margin-inline: auto;
+}
+
+.url {
+  margin-block-start: var(--mantine-spacing-xs);
+  text-align: center;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: calc(var(--mantine-font-size-xs) * 0.8);
+  opacity: 0.5;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .code {
+    animation: qr-arrive 220ms ease-out;
+  }
+}
+
+@keyframes qr-arrive {
+  from {
+    transform: translateY(3px) scale(0.97);
+  }
+  to {
+    transform: none;
+  }
+}

@@ -49,6 +49,7 @@ import {
   SaveIcon,
   UsersGroupIcon,
 } from '../../PicrIcons';
+import { PublicLinkQrButton } from './PublicLinkQrButton';
 import { CopyPublicLinkButton } from './CopyPublicLinkButton';
 import { publicURLFor } from '../../helpers/copyToClipboard';
 import { useBaseUrl } from '../../hooks/useMe';
@@ -518,9 +519,17 @@ export const ManagePublicLink = ({
               <Box />
             )}
             <Group justify="flex-end">
+              <PublicLinkQrButton
+                inEditorFooter
+                url={publicUrl}
+                unsaved={link !== user?.uuid}
+              />
               <CopyPublicLinkButton disabled={invalidLink} hash={link} />
-              <Button disabled={invalidLink} onClick={onSave}>
-                <SaveIcon />
+              <Button
+                disabled={invalidLink}
+                onClick={onSave}
+                leftSection={<SaveIcon />}
+              >
                 {exists ? t('common.save') : t('links.create')}
               </Button>
             </Group>

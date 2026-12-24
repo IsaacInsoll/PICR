@@ -23,6 +23,7 @@ export const CopyPublicLinkButton = ({
     <Button
       {...props}
       disabled={disabled || !url}
+      leftSection={iconOnly ? undefined : <ClipboardIcon />}
       aria-label={iconOnly ? t('links.copy') : undefined}
       onClick={(e) => {
         e.preventDefault();
@@ -37,8 +38,7 @@ export const CopyPublicLinkButton = ({
         });
       }}
     >
-      <ClipboardIcon />
-      {iconOnly ? null : t('links.copy')}
+      {iconOnly ? <ClipboardIcon /> : t('links.copy')}
     </Button>
   );
 

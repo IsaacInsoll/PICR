@@ -48,6 +48,8 @@ https://clients.example.com/s/smith-family-a7kd/
 
 The value after `/s/` is the link ID. It must contain at least six characters and cannot contain PICR's reserved path characters. The editor can generate either a readable ID based on the folder or a random one.
 
+To share a gallery in person, select **View QR code** beside **Copy link** in the link editor or in either links list. The recipient can scan it with their phone camera. Use **Copy** to paste the QR code as a PNG, or **Save image** to download the PNG for messages or print. Save a new or changed link ID before sharing its code.
+
 Each link has:
 
 - **Recipient name** — required and used in activity and notifications

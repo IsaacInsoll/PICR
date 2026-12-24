@@ -30,6 +30,8 @@ default in this project. Set a translated `closeButtonProps` `aria-label` on
 always-open modal/drawer wrappers so tests and assistive technology can identify
 the close action.
 
+For QR image copying, start the clipboard write inside the click handler and pass the pending PNG blob to ClipboardItem. Awaiting canvas encoding first can lose user activation. Keep the PNG download available on plain-HTTP LAN installs where the image clipboard API is unavailable.
+
 The public-links relationship switches use the concise translated labels at
 all viewport widths and keep the full translations as accessible labels. This
 prevents longer translations from wrapping in the compact switch row.

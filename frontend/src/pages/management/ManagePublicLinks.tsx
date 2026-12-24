@@ -229,6 +229,7 @@ const Body = ({
       <QueryFeedback result={result} reQuery={reQuery} />
       <PublicLinksView
         links={users}
+        folderId={folderId}
         onSelect={onSelectLink}
         variant={variant}
         search={search}
@@ -239,6 +240,7 @@ const Body = ({
 };
 
 const PublicLinksView = ({
+  folderId,
   links,
   onSelect,
   variant,
@@ -246,6 +248,7 @@ const PublicLinksView = ({
   setSearch,
 }: {
   links: ManageFolderUserRow[];
+  folderId: string;
   onSelect: (id: string) => void;
   variant: 'table' | 'list';
   search: string;
@@ -282,6 +285,7 @@ const PublicLinksView = ({
           <PublicLinkListItem
             key={link.id}
             user={link}
+            folderId={folderId}
             now={now}
             onClick={() => {
               if (link.id) onSelect(link.id);

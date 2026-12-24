@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { defaultCredentials } from '../../backend/auth/defaultCredentials';
 import { photoFolderId } from '../api/testVariables';
@@ -105,6 +106,13 @@ test('admin login renders the dashboard and a folder view with no browser/runtim
   await expect(
     newLinkDialog.getByRole('tab', { name: 'Access Logs' }),
   ).toHaveCount(0);
+  const qrDialog = page.getByRole('dialog', { name: 'View QR code' });
+  const warning = qrDialog.getByText(
+    'Save the link before sharing this QR code.',
+  );
+  await newLinkDialog.getByRole('button', { name: 'View QR code' }).click();
+  await expect(warning).toBeVisible();
+  await qrDialog.getByRole('button', { name: 'Close' }).click();
   await newLinkDialog.getByLabel('Name').fill('Toolbar Test Link');
   await newLinkDialog
     .getByRole('tab', { name: 'Coming Soon', exact: true })
@@ -164,6 +172,40 @@ test('admin login renders the dashboard and a folder view with no browser/runtim
   await expect(
     page.getByRole('dialog', { name: /Manage Folder:/ }),
   ).toHaveCount(0);
+  const fullUrl = await editLinkDialog.locator('code').first().innerText();
+  await editLinkDialog.getByRole('button', { name: 'View QR code' }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(qrDialog.getByText(fullUrl, { exact: true })).toBeVisible();
+  await expect(
+    qrDialog.getByRole('img', { name: 'View QR code' }),
+  ).toBeVisible();
+  const downloadEvent = page.waitForEvent('download');
+  await qrDialog.getByRole('button', { name: 'Save image' }).click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe(
+    fullUrl.split('/').pop() + '-qr.png',
+  );
+  const png = await readFile(await download.path());
+  expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await qrDialog.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(qrDialog.getByRole('status')).toHaveText('Copied');
+  const clipboardPng = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    const image = await item.getType('image/png');
+    const bitmap = await createImageBitmap(image);
+    return [bitmap.width, bitmap.height];
+  });
+  expect(clipboardPng).toEqual([1024, 1024]);
+  await qrDialog.getByRole('button', { name: 'Close' }).click();
+  const linkIdInput = editLinkDialog.getByRole('textbox', {
+    name: 'Public link ID',
+  });
+  const savedId = await linkIdInput.inputValue();
+  await linkIdInput.fill(savedId + '-draft');
+  await editLinkDialog.getByRole('button', { name: 'View QR code' }).click();
+  await expect(warning).toBeVisible();
+  await qrDialog.getByRole('button', { name: 'Close' }).click();
   await editLinkDialog.getByRole('button', { name: 'Close' }).click();
   await expect(editLinkDialog).toHaveCount(0);
   await page.waitForURL(new RegExp(`/admin/f/${photoFolderId}$`));
@@ -185,7 +227,7 @@ test('admin login renders the dashboard and a folder view with no browser/runtim
   ).toBeVisible();
   await expect.poll(() => accessLogRequests).toBe(1);
   await expect(
-    editLinkDialog.getByRole('button', { name: 'Copy public link' }),
+    editLinkDialog.getByRole('button', { name: 'Copy link' }),
   ).toBeVisible();
   await expect(
     editLinkDialog.getByRole('button', { name: 'Save' }),

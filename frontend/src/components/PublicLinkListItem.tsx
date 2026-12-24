@@ -2,6 +2,9 @@ import type { ManageFolderUserRow } from '@shared/types/queryRows';
 import { Avatar, Badge, Group, Paper, Stack, Text } from '@mantine/core';
 import { CommentChip } from './CommentChip';
 import { LinkModeChip } from './LinkModeChip';
+import { PublicLinkQrButton } from '../pages/management/PublicLinkQrButton';
+import { publicURLFor } from '../helpers/copyToClipboard';
+import { useBaseUrl } from '../hooks/useMe';
 import { CopyPublicLinkButton } from '../pages/management/CopyPublicLinkButton';
 import { ViewFolderButton } from './ViewFolderButton';
 import { FolderIcon } from '../PicrIcons';
@@ -17,15 +20,18 @@ import { publicLinkStatus } from '@shared/publicLinkExpiration';
 
 export const PublicLinkListItem = ({
   user,
+  folderId,
   onClick,
   now,
 }: {
+  folderId: string;
   user: ManageFolderUserRow;
   onClick: () => void;
   now: number;
 }) => {
   const { t } = useTranslation('admin');
   const formatFolderName = useFolderNameFormatter();
+  const baseUrl = useBaseUrl();
   const status = publicLinkStatus(user, now);
   const statusLabel =
     status === 'active'
@@ -88,26 +94,35 @@ export const PublicLinkListItem = ({
             </Group>
           </Stack>
         </Group>
-        <Stack
+        <Group
           gap="xs"
           onClick={(e) => e.stopPropagation()}
           style={{ flexShrink: 0 }}
-          align="stretch"
+          wrap="nowrap"
         >
           <CopyPublicLinkButton
+            iconOnly
             disabled={status !== 'active' || !user.uuid}
             hash={user.uuid ?? undefined}
             variant="subtle"
             size="compact-sm"
           />
-          {user.folder ? (
+          <PublicLinkQrButton
+            url={
+              status === 'active' && user.uuid && baseUrl
+                ? publicURLFor(baseUrl, user.uuid)
+                : undefined
+            }
+          />
+          {user.folder && user.folder.id !== folderId ? (
             <ViewFolderButton
+              iconOnly
               folder={user.folder}
               variant="subtle"
               size="compact-sm"
             />
           ) : null}
-        </Stack>
+        </Group>
       </Group>
     </Paper>
   );

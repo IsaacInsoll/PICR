@@ -5,6 +5,9 @@ import {
 import type { PicrUser } from '@shared/types/picr';
 import { normalizeDisplayName } from '@shared/displayName';
 import { FolderName } from '../../components/FolderName';
+import { PublicLinkQrButton } from './PublicLinkQrButton';
+import { publicURLFor } from '../../helpers/copyToClipboard';
+import { useBaseUrl } from '../../hooks/useMe';
 import { CopyPublicLinkButton } from './CopyPublicLinkButton';
 import { CommentChip } from '../../components/CommentChip';
 import { Badge, Group, Stack, Text } from '@mantine/core';
@@ -243,16 +246,24 @@ const PublicLinkStatusBadge = ({
 };
 
 const PublicLinkActions = ({ user, now }: { user: PicrUser; now: number }) => {
+  const baseUrl = useBaseUrl();
   const status = publicLinkStatus(user, now);
 
   return (
-    <Group gap="xs" wrap="nowrap">
+    <Group gap="xs" wrap="nowrap" onClick={(event) => event.stopPropagation()}>
       <CopyPublicLinkButton
         disabled={status !== 'active' || !user.uuid}
         hash={user.uuid ?? undefined}
         variant="subtle"
         size="compact-sm"
         iconOnly
+      />
+      <PublicLinkQrButton
+        url={
+          status === 'active' && user.uuid && baseUrl
+            ? publicURLFor(baseUrl, user.uuid)
+            : undefined
+        }
       />
       {user.folder ? (
         <ViewFolderButton

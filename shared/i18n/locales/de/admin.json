@@ -144,6 +144,11 @@
     }
   },
   "links": {
+    "qrCopy": "Kopieren",
+    "qrSave": "Bild speichern",
+    "qrUnsaved": "Speichere den Link, bevor du diesen QR-Code teilst.",
+    "qrCopyUnavailable": "Das Bild kann nicht kopiert werden. Verwende „Bild speichern“.",
+    "viewQr": "QR-Code anzeigen",
     "columns": {
       "link": "Link",
       "comments": "Kommentare",
@@ -165,7 +170,7 @@
     "empty": "Keine öffentlichen Links gefunden",
     "search": "Durchsuchen Sie öffentliche Links",
     "copied": "Öffentlicher Link kopiert",
-    "copy": "Öffentlichen Link kopieren",
+    "copy": "Link kopieren",
     "copyFailed": "Der Link konnte nicht kopiert werden. Kopieren Sie ihn manuell",
     "mode": {
       "label": "Link-Modus",

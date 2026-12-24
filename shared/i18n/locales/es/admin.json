@@ -144,6 +144,11 @@
     }
   },
   "links": {
+    "qrCopy": "Copiar",
+    "qrSave": "Guardar imagen",
+    "qrUnsaved": "Guarda el enlace antes de compartir este código QR.",
+    "qrCopyUnavailable": "No se puede copiar la imagen. Usa «Guardar imagen».",
+    "viewQr": "Ver código QR",
     "columns": {
       "link": "Enlace",
       "comments": "Comentarios",
@@ -165,7 +170,7 @@
     "empty": "No se encontraron enlaces públicos",
     "search": "Buscar enlaces públicos",
     "copied": "Enlace público copiado",
-    "copy": "Copiar enlace público",
+    "copy": "Copiar enlace",
     "copyFailed": "No se pudo copiar el enlace, cópielo manualmente",
     "mode": {
       "label": "Modo de enlace",

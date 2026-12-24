@@ -41,6 +41,7 @@
     "graphql": "^16.8.1",
     "i18next": "^26.3.6",
     "jotai": "2.20.3",
+    "qrcode.react": "^4.2.0",
     "react": "19.2.8",
     "react-blurhash": "^0.3.0",
     "react-dom": "19.2.8",

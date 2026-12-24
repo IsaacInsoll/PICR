@@ -52,6 +52,7 @@ import {
   TbPhotoVideo,
   TbPencil,
   TbPlayerPlayFilled,
+  TbQrcode,
   TbRefresh,
   TbSearch,
   TbSlideshow,
@@ -338,6 +339,7 @@ export const UsersGroupIcon = (props: IconBaseProps) => (
   <TbUsersGroup {...props} />
 );
 export const LabelIcon = (props: IconBaseProps) => <TbLabel {...props} />;
+export const QrIcon = TbQrcode;
 export const RefreshIcon = (props: IconBaseProps) => <TbRefresh {...props} />;
 
 // Misc
