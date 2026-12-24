@@ -427,10 +427,11 @@ export const DownloadSharePromptHost = () => {
 
 // Streams the response body so we can report download progress and build the
 // shareable File without first materializing an intermediate Blob.
-const fetchFileWithProgress = async (
+export const fetchFileWithProgress = async (
   response: Response,
   filename: string,
-  onProgress: (progress: DownloadProgress, percent?: number) => void,
+  onProgress?: (progress: DownloadProgress, percent?: number) => void,
+  maxBytes = Infinity,
 ): Promise<File> => {
   const contentLength = Number(response.headers.get('Content-Length'));
   const total =
@@ -439,8 +440,17 @@ const fetchFileWithProgress = async (
       : undefined;
   const type = response.headers.get('Content-Type') ?? '';
   const reader = response.body?.getReader();
+  if (
+    (total ?? 0) > maxBytes ||
+    (!reader && total === undefined && Number.isFinite(maxBytes))
+  ) {
+    await reader?.cancel();
+    throw new RangeError('Share size limit exceeded');
+  }
   if (!reader) {
-    return new File([await response.blob()], filename, { type });
+    const blob = await response.blob();
+    if (blob.size > maxBytes) throw new RangeError('Share size limit exceeded');
+    return new File([blob], filename, { type });
   }
 
   const chunks: Uint8Array[] = [];
@@ -451,8 +461,12 @@ const fetchFileWithProgress = async (
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value);
     received += value.length;
+    if (received > maxBytes) {
+      await reader.cancel();
+      throw new RangeError('Share size limit exceeded');
+    }
+    chunks.push(value);
     const now = performance.now();
     const elapsedSeconds = Math.max((now - startedAt) / 1000, 0.001);
     const bytesPerSecond = received / elapsedSeconds;
@@ -466,7 +480,7 @@ const fetchFileWithProgress = async (
     ) {
       lastPercent = percent;
       lastUpdate = now;
-      onProgress({ received, total, bytesPerSecond }, percent);
+      onProgress?.({ received, total, bytesPerSecond }, percent);
     }
   }
   // Cast is safe: fetch yields ArrayBuffer-backed Uint8Arrays (never SharedArrayBuffer),

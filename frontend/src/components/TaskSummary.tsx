@@ -1,10 +1,6 @@
 import { useQuery } from 'urql';
-import { useEffect } from 'react';
-import { linksToDownloadAtom } from './DownloadZipButton';
-import { useAtom } from 'jotai';
 import {
   Box,
-  Alert,
   Group,
   Loader,
   Paper,
@@ -20,7 +16,6 @@ import {
   MEDIA_SCAN_TASK_ID,
 } from '@shared/tasks/mediaTaskIds.js';
 import { useRequery } from '@shared/hooks/useRequery';
-import { withBasePath } from '../helpers/baseHref';
 import { useTranslation } from 'react-i18next';
 
 interface TaskProgressProps {
@@ -86,37 +81,6 @@ export const TaskProgress = ({ name, step, totalSteps }: TaskProgressProps) => {
   );
 };
 
-export const ZipTaskError = ({
-  name,
-  errorCode,
-  onDismiss,
-}: {
-  name: string;
-  errorCode?: string | null;
-  onDismiss?: () => void;
-}) => {
-  const { t } = useTranslation('gallery');
-  const reasons: Record<string, string> = {
-    NO_SPACE: t('download.zipError.noSpace'),
-    PERMISSION_DENIED: t('download.zipError.permissionDenied'),
-    FILE_MISSING: t('download.zipError.fileMissing'),
-  };
-  return (
-    <Alert
-      color="red"
-      title={t('download.failed')}
-      withCloseButton={!!onDismiss}
-      closeButtonLabel={t('error.closeWarning')}
-      onClose={onDismiss}
-    >
-      <Text size="sm">{name}</Text>
-      <Text size="sm">
-        {reasons[errorCode ?? ''] ?? t('download.zipError.generic')}
-      </Text>
-    </Alert>
-  );
-};
-
 export const TaskSummary = ({ folderId }: { folderId: string }) => {
   const { t } = useTranslation('gallery');
   const [result, requery] = useQuery({
@@ -124,32 +88,8 @@ export const TaskSummary = ({ folderId }: { folderId: string }) => {
     variables: { folderId },
   });
 
-  const [zips, setZips] = useAtom(linksToDownloadAtom);
-
   useRequery(requery as Parameters<typeof useRequery>[0], 1000);
-
-  const tasks = result.data?.tasks;
-  const complete = tasks?.filter((t) => t.status === 'Complete');
-
-  useEffect(() => {
-    zips.forEach((fh) => {
-      const task = complete?.find(({ id }) => id === fh.folder.id + fh.hash);
-      if (task) {
-        const url = withBasePath(
-          `/zip/${fh.folder.id}/${fh.hash}/${encodeURIComponent(String(fh.folder.name))}`,
-        );
-        triggerDownload(url);
-        setZips((list) => list.filter((zz) => zz !== fh));
-      }
-    });
-  }, [zips, complete, setZips]);
-  const remaining = tasks?.filter(
-    (task) =>
-      task.status !== 'Complete' &&
-      (task.status !== 'Error' ||
-        zips.some(({ folder, hash }) => task.id === folder.id + hash)),
-  );
-
+  const remaining = result.data?.tasks;
   // //TODO: remove this testing line
   // remaining = [
   //   { id: '123', step: 3, totalSteps: 8, name: 'Testing task styling' },
@@ -169,57 +109,23 @@ export const TaskSummary = ({ folderId }: { folderId: string }) => {
     <Page>
       <Paper shadow="xs" withBorder p="xs" mb="md" mt="lg">
         <Stack gap="sm">
-          {remaining.map(
-            ({ id, name, step, totalSteps, status, errorCode }) => {
-              const pendingZip = zips.find(
-                ({ folder, hash }) => id === folder.id + hash,
-              );
-              const mediaTaskKey = mediaTaskTranslationKey(id);
-              if (status === 'Error') {
-                return (
-                  <ZipTaskError
-                    key={id}
-                    name={
-                      pendingZip
-                        ? t('download.file', { name: pendingZip.folder.name })
-                        : name
-                    }
-                    errorCode={errorCode}
-                    onDismiss={() =>
-                      setZips((list) =>
-                        list.filter(
-                          ({ folder, hash }) => id !== folder.id + hash,
-                        ),
-                      )
-                    }
-                  />
-                );
-              }
-              const displayName = pendingZip
-                ? t('download.preparing', { name: pendingZip.folder.name })
-                : (mediaTaskKey && mediaTaskLabels[mediaTaskKey]) || name;
-              return (
-                <Group gap="small" key={id}>
-                  <Text>{displayName}</Text>
-                  <TaskProgress
-                    name={displayName}
-                    step={step}
-                    totalSteps={totalSteps}
-                  />
-                </Group>
-              );
-            },
-          )}
+          {remaining.map(({ id, name, step, totalSteps }) => {
+            const mediaTaskKey = mediaTaskTranslationKey(id);
+            const displayName =
+              (mediaTaskKey && mediaTaskLabels[mediaTaskKey]) || name;
+            return (
+              <Group gap="small" key={id}>
+                <Text>{displayName}</Text>
+                <TaskProgress
+                  name={displayName}
+                  step={step}
+                  totalSteps={totalSteps}
+                />
+              </Group>
+            );
+          })}
         </Stack>
       </Paper>
     </Page>
   );
-};
-
-const triggerDownload = (href: string) => {
-  const link = document.createElement('a');
-  link.href = href;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
 };

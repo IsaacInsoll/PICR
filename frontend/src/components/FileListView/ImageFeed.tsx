@@ -1,3 +1,4 @@
+import { PickTile, PickCheckbox, useFolderSelection } from '../FolderSelection';
 import type { FileListViewStyleComponentProps } from './FolderContentsView';
 import { normalizeDisplayName } from '@shared/displayName';
 import { imageURL } from '../../helpers/imageURL';
@@ -67,6 +68,7 @@ export const ImageFeed = ({
         isFolderContentsFile(item) ? (
           <FeedItem
             file={item}
+            files={files}
             key={item.id}
             width={effectiveWidth}
             onBecomeVisible={() => onBecomeVisible(i)}
@@ -86,13 +88,16 @@ export const ImageFeed = ({
 //I've done a bunch of 'detect if image loaded' because it feels shit without it
 const FeedItem = ({
   file,
+  files,
   width,
   onBecomeVisible,
 }: {
   file: ViewFolderFileWithHero;
+  files: ViewFolderFileWithHero[];
   width: number;
   onBecomeVisible?: () => void;
 }) => {
+  const selection = useFolderSelection();
   const { isNone } = useCommentPermissions();
   const canDownload = useCanDownload();
   const thumbnailVariants = useThumbnailVariants();
@@ -130,48 +135,56 @@ const FeedItem = ({
       // overflow="hidden"
       // margin={{ bottom: 'small' }}
     >
-      <Box style={{ position: 'relative', borderRadius, overflow: 'hidden' }}>
-        {/*{!imageLoaded ? (*/}
-        {/*  <Skeleton style={{ height: tempHeight, ...tempBoxStyle }}>*/}
-        {/*    <LoadingIndicator size="large" />*/}
-        {/*  </Skeleton>*/}
-        {/*) : null}*/}
-        {/*<Link to={`./${file.id}`}>*/}
-        {type === 'Image' ? (
-          <FileLink
-            folderId={file.folderId}
-            fileId={file.id}
-            style={{ display: 'block' }}
-          >
-            <Box style={{ ...dimensions, overflowY: 'hidden' }}>
-              <PicrImage
-                file={file}
-                targetWidth={Math.ceil(width)}
-                sizes={`${Math.ceil(width)}px`}
-                clickable={true}
+      <Box className="picr-feed-photo" pos="relative">
+        <Box style={{ borderRadius, overflow: 'hidden' }}>
+          {/*{!imageLoaded ? (*/}
+          {/*  <Skeleton style={{ height: tempHeight, ...tempBoxStyle }}>*/}
+          {/*    <LoadingIndicator size="large" />*/}
+          {/*  </Skeleton>*/}
+          {/*) : null}*/}
+          {/*<Link to={`./${file.id}`}>*/}
+          {type === 'Image' ? (
+            <FileLink
+              folderId={file.folderId}
+              fileId={file.id}
+              style={{ display: 'block' }}
+            >
+              <Box style={{ ...dimensions, overflowY: 'hidden' }}>
+                <PicrImage
+                  file={file}
+                  targetWidth={Math.ceil(width)}
+                  sizes={`${Math.ceil(width)}px`}
+                  clickable={true}
+                  style={dimensions}
+                />
+              </Box>
+            </FileLink>
+          ) : null}
+          {/*</Link>*/}
+          {file.type === 'Video' ? (
+            <Box>
+              <LazyPicrVideoPlayer
+                duration={
+                  'duration' in file ? (file.duration ?? undefined) : undefined
+                }
+                poster={thumbnailUrlForWidth(file, width, thumbnailVariants)}
+                src={videoPlaybackSource(file)}
                 style={dimensions}
+                title={fileName ?? ''}
               />
+              {/*<VideoBadge file={file} size="xl" />*/}
             </Box>
-          </FileLink>
-        ) : null}
-        {/*</Link>*/}
-        {file.type === 'Video' ? (
-          <Box>
-            <LazyPicrVideoPlayer
-              duration={
-                'duration' in file ? (file.duration ?? undefined) : undefined
-              }
-              poster={thumbnailUrlForWidth(file, width, thumbnailVariants)}
-              src={videoPlaybackSource(file)}
-              style={dimensions}
-              title={fileName ?? ''}
-            />
-            {/*<VideoBadge file={file} size="xl" />*/}
-          </Box>
-        ) : null}
-        {file.type === 'File' ? (
-          <PicrGenericFile file={file} style={{ height: 75 }} />
-        ) : null}
+          ) : null}
+          {file.type === 'File' ? (
+            <PicrGenericFile file={file} style={{ height: 75 }} />
+          ) : null}
+        </Box>
+        <PickTile
+          id={file.id}
+          name={fileName ?? file.id}
+          files={files}
+          borderRadius={borderRadius}
+        />
       </Box>
       <Group
         pb="lg"
@@ -183,6 +196,13 @@ const FeedItem = ({
           {fileName}
         </Title>
         <Group gap="xs">
+          {selection?.review && (
+            <PickCheckbox
+              id={file.id}
+              name={fileName ?? file.id}
+              files={files}
+            />
+          )}
           <FileReview file={file} />
           {!isNone ? <Divider orientation="vertical" /> : null}
           {file.type === 'Video' ? <OpenFileButton file={file} /> : null}

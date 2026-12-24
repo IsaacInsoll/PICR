@@ -1,3 +1,4 @@
+import { PickTile } from '../FolderSelection';
 //https://benhowell.github.io/react-grid-gallery/examples/custom-overlay
 // TODO: Could use Skeleton as placeholders before content loads?
 import {
@@ -107,6 +108,16 @@ export const GridGallery = ({
             width: thumbnailSize,
             height: thumbnailSize / imageRatio,
             file: item,
+            // The overlay sits beside the link, not inside it, so picking and
+            // opening stay separate controls.
+            customOverlay: (
+              <PickTile
+                id={item.id}
+                name={item.name}
+                files={files}
+                borderRadius={borderRadius}
+              />
+            ),
             // Images are real links; videos/other files keep their plain click.
             href:
               item.type === 'Image'
@@ -123,7 +134,14 @@ export const GridGallery = ({
           href: folderUrl(item),
         };
       }),
-    [orderedItems, thumbnailSize, folderUrl, thumbnailVariants],
+    [
+      orderedItems,
+      thumbnailSize,
+      folderUrl,
+      thumbnailVariants,
+      borderRadius,
+      files,
+    ],
   );
   const tileViewportStyle = useCallback(
     (context: { item: ImageExtended<GalleryItem> }) => ({

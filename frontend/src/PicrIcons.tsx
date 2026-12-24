@@ -9,6 +9,7 @@ import {
   TbChevronDown,
   TbChevronRight,
   TbChevronUp,
+  TbCircle,
   TbCircleCheck,
   TbCircleCheckFilled,
   TbCircleXFilled,
@@ -76,6 +77,7 @@ import {
   TbArrowsMinimize,
   TbChevronLeft,
   TbMaximize,
+  TbShare2,
   TbX,
   TbZoomIn,
   TbZoomOut,
@@ -349,6 +351,7 @@ export const AlertIcon = (props: IconBaseProps) => (
 export const PhotoCheckIcon = (props: IconBaseProps) => (
   <TbPhotoCheck {...props} />
 );
+export const CircleIcon = (props: IconBaseProps) => <TbCircle {...props} />;
 export const CircleCheckIcon = (props: IconBaseProps) => (
   <TbCircleCheck {...props} />
 );
@@ -374,6 +377,7 @@ export const ServerIcon = (props: IconBaseProps) => <TbServer {...props} />;
 export const SystemIcon = (props: IconBaseProps) => <TbCpu {...props} />;
 export const DatabaseIcon = (props: IconBaseProps) => <TbDatabase {...props} />;
 export const ScanIcon = (props: IconBaseProps) => <TbScan {...props} />;
+export const ShareIcon = (props: IconBaseProps) => <TbShare2 {...props} />;
 export const EyeIcon = (props: IconBaseProps) => <TbEye {...props} />;
 export const EyeOffIcon = (props: IconBaseProps) => <TbEyeOff {...props} />;
 export const PasswordIcon = (props: IconBaseProps) => (

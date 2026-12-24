@@ -48,7 +48,11 @@ import { applyBrandingDefaults, themeModeAtom } from '../atoms/themeModeAtom';
 import { FolderMenuItems } from '../components/FileListView/FolderMenu';
 import { FolderBanner } from '../components/FolderBanner';
 import { GalleryFooter } from '../components/GalleryFooter';
-import { DownloadZipButton } from '../components/DownloadZipButton';
+import {
+  SelectionDock,
+  SelectionProvider,
+} from '../components/FolderSelection';
+import { DownloadMenu } from '../components/DownloadMenu';
 import { ManageFolderButton } from '../components/ManageFolderButton';
 import { FolderPublicLinks } from '../components/FolderPublicLinks';
 import { FolderContentsControls } from '../components/FileListView/FolderContentsToolbar';
@@ -280,6 +284,12 @@ const ViewFolderBody = () => {
     }
   };
 
+  // Keep this independent of the view: a changed key would remount the gallery,
+  // losing its scroll position. Views turn selection off with `enabled`.
+  const selectionOwner = publicLinkUuid
+    ? `link:${publicLinkUuid}`
+    : `admin:${me?.id ?? ''}`;
+  const canSelect = !!hasFiles && !!me && canDownload && !activity;
   const actions = [];
   // Language switcher soft-disabled (#84).
   // if (me?.isLink)
@@ -326,7 +336,7 @@ const ViewFolderBody = () => {
         <FolderActivityButton folder={folder} key="FolderActivityButton" />,
       );
     if (hasFiles && canDownload && me?.isLink)
-      actions.push(<DownloadZipButton folder={folder} key="downloadbutton" />);
+      actions.push(<DownloadMenu folder={folder} key="downloadbutton" />);
     if (showOverflow)
       actions.push(
         <FolderOverflowMenu
@@ -351,7 +361,13 @@ const ViewFolderBody = () => {
   }
 
   return (
-    <>
+    <SelectionProvider
+      key={`${selectionOwner}:${currentFolderId}`}
+      owner={selectionOwner}
+      folderId={currentFolderId}
+      files={folder?.files ?? []}
+      enabled={canSelect}
+    >
       {me?.isUser ? (
         <Suspense fallback={null}>
           <LoggedInHeader
@@ -443,7 +459,8 @@ const ViewFolderBody = () => {
           ) : null}
         </>
       )}
-    </>
+      <SelectionDock folder={folder} />
+    </SelectionProvider>
   );
 };
 
@@ -545,6 +562,7 @@ const FolderOverflowMenu = ({
             folder={folder}
             showOpenItem={false}
             showManageItem={false}
+            showSelection
             onCsvExport={onCsvExport}
             onBranding={handleBranding}
           />

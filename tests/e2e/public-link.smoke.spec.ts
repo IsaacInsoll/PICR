@@ -366,3 +366,152 @@ test('public link and login routes load with no browser/runtime errors', async (
     }
   }
 });
+
+test('mobile gallery keeps folder picks after reopening the link and clearing can be undone', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const auth = await adminAuthHeader();
+  const uuid = 'selection-' + Math.random().toString(36).slice(2);
+  const created = await gqlRequest<{ editUser: { id: string } }>(
+    editUserMutationText,
+    {
+      folderId: photoFolderId,
+      name: 'Selection test',
+      uuid,
+      enabled: true,
+      commentPermissions: 'none',
+      linkMode: 'final_delivery',
+    },
+    auth,
+  );
+  expect(created.errors).toBeUndefined();
+  const id = created.data?.editUser.id;
+  try {
+    await context.addInitScript(() =>
+      localStorage.setItem('SelectedView', JSON.stringify('gallery')),
+    );
+    const url = '/s/' + uuid + '/' + photoFolderId;
+    await page.goto(url);
+    const openMenu = (target: typeof page) =>
+      target.getByRole('button', { name: 'Download', exact: true }).click();
+    await openMenu(page);
+    await expect(
+      page.getByRole('menuitem', { name: 'Download all' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Outside selection mode, the viewer has no selection control.
+    await page.getByTestId('grid-gallery-item_viewport').first().click();
+    await expect(page.getByRole('button', { name: 'Close' })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Select', exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    // The viewer has its own Download button until it has finished closing.
+    await expect(page.getByRole('button', { name: 'Close' })).toHaveCount(0);
+
+    // In selection mode, a pick made in the viewer can be downloaded.
+    await openMenu(page);
+    await page.getByRole('menuitem', { name: 'Choose photos…' }).click();
+    await page.getByTestId('grid-gallery-item_viewport').first().click();
+    await page.getByRole('button', { name: 'Select', exact: true }).click();
+    await page.keyboard.press('Escape');
+    const downloadOne = page.getByRole('button', { name: 'Download selected' });
+    await expect(page.getByText('1 / 10 selected')).toBeVisible();
+    await expect(downloadOne).toBeInViewport();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      downloadOne.click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/\.zip$/);
+    expect(await download.failure()).toBeNull();
+
+    // A failed ZIP frees the button, and Retry downloads it.
+    await page.route(/graphql/, async (route) => {
+      const request =
+        decodeURIComponent(route.request().url()) +
+        (route.request().postData() ?? '');
+      if (!request.includes('ZipStatus')) return route.fallback();
+      const task = {
+        __typename: 'Task',
+        id: 'failed',
+        name: 'Zip',
+        status: 'Error',
+        step: null,
+        totalSteps: null,
+        errorCode: 'NO_SPACE',
+      };
+      return route.fulfill({ json: { data: { tasks: [task] } } });
+    });
+    await downloadOne.click();
+    await expect(page.getByText('Download failed')).toBeVisible();
+    await expect(downloadOne).toBeEnabled();
+    await page.unroute(/graphql/);
+    await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Retry' }).click(),
+    ]);
+    await expect(page.getByText('Download failed')).toHaveCount(0);
+
+    // The menu offers the same download while selecting.
+    await openMenu(page);
+    await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('menuitem', { name: 'Download selected' }).click(),
+    ]);
+
+    // Done puts the gallery back to normal and remembers the picks.
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(downloadOne).toHaveCount(0);
+    await expect(page.locator('.picr-pick-tile')).toHaveCount(0);
+    await openMenu(page);
+    await page
+      .getByRole('menuitem', { name: 'Choose photos (1 selected)' })
+      .click();
+    await expect(downloadOne).toBeEnabled();
+    await page.getByRole('button', { name: 'Clear selection' }).click();
+
+    const tiles = page.locator('.picr-pick-tile button');
+    // Outside the circle, a photo still opens instead of being picked.
+    await page.getByTestId('grid-gallery-item_viewport').first().click();
+    await expect(
+      page.getByRole('button', { name: 'Select', exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(downloadOne).toBeDisabled();
+    // Shift-click picks everything between, then clears it the same way.
+    await tiles.nth(0).click();
+    await tiles.nth(3).click({ modifiers: ['Shift'] });
+    await expect(page.getByText('4 / 10 selected')).toBeVisible();
+    await tiles.nth(2).click({ modifiers: ['Shift'] });
+    await expect(page.getByText('2 / 10 selected')).toBeVisible();
+    await page
+      .getByRole('button', { name: 'View selected', exact: true })
+      .click();
+    await expect(page.getByTestId('grid-gallery-item')).toHaveCount(2);
+    await page.getByTestId('grid-gallery-item_viewport').first().click();
+    await page.getByRole('button', { name: 'Selected', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Select', exact: true }),
+    ).toBeVisible();
+    const reopened = await context.newPage();
+    await page.close();
+    await reopened.goto(url);
+    await openMenu(reopened);
+    await reopened
+      .getByRole('menuitem', { name: 'Choose photos (1 selected)' })
+      .click();
+    await expect(reopened.getByText('1 / 10 selected')).toBeVisible();
+    // The new page is desktop-sized, where the label is shorter.
+    await reopened.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect(
+      reopened.getByRole('button', { name: 'Download selected' }),
+    ).toBeDisabled();
+    await reopened.getByRole('button', { name: 'Undo clear' }).click();
+    await expect(reopened.getByText('1 / 10 selected')).toBeVisible();
+  } finally {
+    if (id) await gqlRequest(deleteUserMutationText, { id }, auth);
+  }
+});

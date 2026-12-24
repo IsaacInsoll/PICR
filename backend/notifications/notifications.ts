@@ -31,6 +31,7 @@ export const sendFolderViewedNotification = async (
   folder: FolderFields,
   user: UserFields,
   type: AccessType,
+  selectedFileCount?: number,
 ) => {
   // only notify if it's a 'public' user
   if (user.userType !== 'Link') {
@@ -41,7 +42,9 @@ export const sendFolderViewedNotification = async (
   const imageUrl = heroImage ? await urlForImage(heroImage, 250) : undefined;
   await sendNotification(folder, {
     title: user.name,
-    message: `${type} ${folder.name}`,
+    message: selectedFileCount
+      ? `${type} ${selectedFileCount} ${selectedFileCount === 1 ? 'file' : 'files'} from ${folder.name}`
+      : `${type} ${folder.name}`,
     type: type === 'View' ? 'viewed' : 'downloaded',
     url: userUrlForFolder(folder.id),
     imageUrl,

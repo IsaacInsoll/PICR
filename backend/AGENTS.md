@@ -1211,7 +1211,28 @@ around `sendCachedFile` without keeping these headers.
 2. Archives folder contents (STORE, no compression, ZIP64), one job at a time
 3. Writes a unique `.partial` file, closes the output, then atomically renames
    it to `cache/zip/v2/[folderId]/[hash].zip`
-4. Client polls for completion, then downloads
+4. The requesting client polls `tasks(folderId, downloadId)`, then downloads
+   `/zip/:folderId/:hash/:filename`
+
+The download ID in that URL is the only thing needed to fetch a ZIP, the same
+model as `/image/:id/raw/:hash`. The general `tasks` list therefore never
+contains ZIPs: proof-only visitors can read it. The route supports range
+requests so large galleries resume after a dropped connection; keep it a plain,
+repeatable GET. Requiring sign-in for media URLs would have to cover `/image`
+and `/zip` together to have any effect.
+
+`generateZip(fileIds)` archives chosen files from one folder and rejects the
+whole request if any file is missing or in another folder. Its ID (`s-` + HMAC of
+requester, folder and files) is unguessable but stable, so repeated requests
+reuse one archive. These live in `cache/zip/selections` and are deleted after 30
+minutes without use; see `helpers/selectedZips.ts`. The file's modification time
+is the last-use record, so cleanup also covers files left by a restart.
+The accepted tradeoff is that an interrupted selection may restart from the
+beginning, because clients that send `If-Range` see a newer file.
+Whole-folder ZIPs in `v2` are a long-lived cache and are not cleaned up.
+
+Finished ZIPs are removed from the queue; the archive's existence is what marks
+them complete.
 
 Gallery ZIPs deliberately use `store: true`: PICR primarily delivers already
 compressed photo/video media, so ZIP assembly should not spend CPU on deflate.
@@ -1232,7 +1253,8 @@ does not guarantee that the destination stream has finished writing. The v2 cach
 namespace deliberately avoids reusing legacy archives that may be truncated.
 The folder-content hash includes the ZIP cache version so browser/proxy caches
 also receive a new download URL after this change.
-Legacy archives and crash-left `.partial` files are not automatically removed.
+Legacy archives and crash-left whole-folder `.partial` files are not
+automatically removed.
 
 Original `/image/:id/raw/...` downloads also support generic `File` rows. RAW
 preview decode failures can downgrade an item to `File`; this must not prevent

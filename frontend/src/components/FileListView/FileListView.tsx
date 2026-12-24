@@ -1,3 +1,4 @@
+import { PickCheckbox, useFolderSelection } from '../FolderSelection';
 import type { FileListViewStyleComponentProps } from './FolderContentsView';
 import { normalizeDisplayName } from '@shared/displayName';
 import { Page } from '../Page';
@@ -57,6 +58,7 @@ export const FileListView = ({
           {loadedFiles.map((f, i) => (
             <Row
               file={f}
+              files={files}
               key={f.id}
               sortType={sortType}
               setSelectedFileId={setSelectedFileId}
@@ -72,11 +74,13 @@ export const FileListView = ({
 const Row = ({
   setSelectedFileId,
   file,
+  files,
   sortType,
   onBecomeVisible,
 }: {
   setSelectedFileId: (id: string | undefined) => void;
   file: FolderContentsItem;
+  files: FileListViewStyleComponentProps['files'];
   sortType: FileSort['type'];
   onBecomeVisible: () => void;
 }) => {
@@ -86,6 +90,8 @@ const Row = ({
   const isMobile = useIsMobile();
   const { formattingLocale, prettyDate } = useDateFormatters();
   const { t } = useTranslation('gallery');
+  const selection = useFolderSelection();
+  const selecting = selection?.active && !selection.review;
   const isFile = isFolderContentsFile(file);
   const isFolder = !isFile;
   const modifiedDate = isFolder
@@ -138,13 +144,18 @@ const Row = ({
   // navigates/opens on a plain click for convenience.
   const onClick = (e: MouseEvent<HTMLElement>) => {
     if (e.defaultPrevented) return;
+    if (selecting && isFile && e.shiftKey) {
+      selection.toggle(file.id, files);
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
     if (isFolder) {
       setFolder(file);
     } else {
-      setSelectedFileId(file.id);
+      if (selecting) selection.toggle(file.id);
+      else setSelectedFileId(file.id);
     }
   };
 
@@ -156,8 +167,24 @@ const Row = ({
   }, [inView, onBecomeVisible]);
 
   return (
-    <Table.Tr style={{ cursor: 'pointer' }} ref={ref}>
-      <Table.Td w={100} onClick={onClick}>
+    <Table.Tr
+      // Shift-click picks a range, which would otherwise select the text.
+      style={{ cursor: 'pointer', userSelect: selecting ? 'none' : undefined }}
+      className="picr-pick-row"
+      // Every row in "View selected" is a pick, so only highlight while choosing.
+      data-choosing={selecting}
+      ref={ref}
+    >
+      {selection?.active ? (
+        <Table.Td w={40} onClick={onClick}>
+          {isFile ? (
+            <div onClick={(event) => event.stopPropagation()}>
+              <PickCheckbox id={file.id} name={file.name} files={files} />
+            </div>
+          ) : null}
+        </Table.Td>
+      ) : null}
+      <Table.Td w={100} className="picr-pick-thumb" onClick={onClick}>
         <SmallPreview file={file} />
       </Table.Td>
       <Table.Td onClick={onClick}>
@@ -175,7 +202,7 @@ const Row = ({
               >
                 {fileName}
               </PicrLink>
-            ) : file.type === 'Image' ? (
+            ) : file.type === 'Image' && !selecting ? (
               <FileLink
                 folderId={file.folderId}
                 fileId={file.id}

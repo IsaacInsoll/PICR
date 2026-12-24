@@ -27,7 +27,8 @@ const gallery = (id: number): FolderHash => ({
   },
 });
 
-const loadQueue = async (cached = false) => {
+const loadQueue = async (exists = false) => {
+  const cached = { value: exists };
   vi.resetModules();
   const zipFolder = vi.fn(async (_folder: FolderHash) => {});
   const log = vi.fn();
@@ -35,10 +36,13 @@ const loadQueue = async (cached = false) => {
     zipFolder,
     zipPath: () => '/cache/gallery.zip',
   }));
+  vi.doMock('../../backend/helpers/selectedZips.js', () => ({
+    isSelectedZip: () => false,
+  }));
   vi.doMock('../../backend/logger.js', () => ({ log }));
-  vi.doMock('node:fs', () => ({ existsSync: () => cached }));
+  vi.doMock('node:fs', () => ({ existsSync: () => cached.value }));
   const queue = await import('../../backend/helpers/zipQueue.js');
-  return { queue, zipFolder, log };
+  return { queue, zipFolder, log, cached };
 };
 
 afterEach(() => {
@@ -48,7 +52,7 @@ afterEach(() => {
 });
 
 test('deduplicates running jobs, serializes galleries, continues after errors, and permits retry', async () => {
-  const { queue, zipFolder, log } = await loadQueue();
+  const { queue, zipFolder, log, cached } = await loadQueue();
   const first = gallery(2);
   const second = gallery(3);
   const pending = Promise.withResolvers<void>();
@@ -57,19 +61,17 @@ test('deduplicates running jobs, serializes galleries, continues after errors, a
   queue.addToZipQueue(first);
   queue.addToZipQueue(second);
   expect(zipFolder).toHaveBeenCalledTimes(1);
-  expect(queue.queueZipTaskStatus(null).map((task) => task.status)).toEqual([
-    'In Progress',
-    'Queued',
-  ]);
+  const status = (job: FolderHash) => queue.zipTaskStatus(job.folder, job.hash);
+  expect(status(first)?.status).toBe('In Progress');
+  expect(status(second)?.status).toBe('Queued');
   expect(queue.zipInProgress(second)).toBe(true);
 
+  cached.value = true; // The second gallery's file exists once it is built.
   pending.reject(
     Object.assign(new Error('ENOSPC: disk full'), { code: 'ENOSPC' }),
   );
-  await vi.waitFor(() =>
-    expect(queue.queueZipTaskStatus([3])[0].status).toBe('Complete'),
-  );
-  expect(queue.queueZipTaskStatus([2])[0]).toMatchObject({
+  await vi.waitFor(() => expect(status(second)?.status).toBe('Complete'));
+  expect(status(first)).toMatchObject({
     status: 'Error',
     errorCode: 'NO_SPACE',
   });
@@ -79,20 +81,28 @@ test('deduplicates running jobs, serializes galleries, continues after errors, a
     expect.stringContaining('ENOSPC: disk full'),
   );
 
+  cached.value = false;
   queue.addToZipQueue(first);
-  await vi.waitFor(() =>
-    expect(queue.queueZipTaskStatus([2])[0].status).toBe('Complete'),
-  );
-  expect(queue.queueZipTaskStatus([2])[0].errorCode).toBeUndefined();
+  cached.value = true;
+  await vi.waitFor(() => expect(status(first)?.status).toBe('Complete'));
+  expect(status(first)?.errorCode).toBeUndefined();
   expect(zipFolder).toHaveBeenCalledTimes(3);
 });
 
-test('a completed cache hit avoids generation and is scoped to accessible folders', async () => {
+test('a completed ZIP is reused without generating it again', async () => {
   const { queue, zipFolder } = await loadQueue(true);
+  const { folder, hash } = gallery(2);
   queue.addToZipQueue(gallery(2));
-  expect(queue.queueZipTaskStatus([2])[0].status).toBe('Complete');
-  expect(queue.queueZipTaskStatus([3])).toEqual([]);
+  expect(queue.zipTaskStatus(folder, hash)?.status).toBe('Complete');
   expect(zipFolder).not.toHaveBeenCalled();
+});
+
+test('status is unknown for a ZIP that does not exist or an invalid ID', async () => {
+  const missing = await loadQueue(false);
+  const { folder, hash } = gallery(2);
+  expect(missing.queue.zipTaskStatus(folder, hash)).toBeUndefined();
+  const existing = await loadQueue(true);
+  expect(existing.queue.zipTaskStatus(folder, '../x')).toBeUndefined();
 });
 
 test.each([

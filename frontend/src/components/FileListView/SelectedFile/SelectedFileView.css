@@ -31,6 +31,18 @@
   color: var(--yarl__color_button, hsla(0, 0%, 100%, 0.8));
 }
 
+/* Sits with the review controls at bottom-right. Button reads its hover from an
+   inline variable, so the shared chrome hover has to be set as a property. */
+.lightbox-portal .picr-lightbox-pick {
+  flex: 0 0 auto;
+  font-weight: 500;
+  margin-left: auto;
+}
+
+.lightbox-portal .picr-lightbox-pick[data-variant='subtle']:hover {
+  background-color: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.1));
+}
+
 /*
  * Mantine fills the background of a disabled ActionIcon, which over a photo
  * reads as a highlighted button rather than an unavailable one (most obvious on

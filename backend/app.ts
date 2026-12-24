@@ -1,3 +1,4 @@
+import { startZipCleanup } from './helpers/zipQueue.js';
 import { configFromEnv } from './config/configFromEnv.js';
 import { checkFfmpeg } from './boot/checkFfmpeg.js';
 import { checkOptionalMediaTools } from './boot/checkOptionalMediaTools.js';
@@ -22,6 +23,7 @@ process.once('unhandledRejection', handleFatalError);
 process.once('uncaughtException', handleFatalError);
 
 configFromEnv();
+startZipCleanup();
 checkFfmpeg();
 checkOptionalMediaTools();
 // Resolve VAAPI vs CPU before serving so ServerInfo/benchmark have the result.

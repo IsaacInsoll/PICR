@@ -77,3 +77,31 @@ Before sending a final link, test it in a private/incognito browser and confirm:
 - The folder contains only files intended for delivery
 - Passcode and expiration settings are correct
 - The public `BASE_URL` uses HTTPS and points to the expected host
+
+## Download selected files
+
+Visitors with download access can take just the files they want. The **Download**
+button offers **Download all** for the whole folder and **Choose photos** for a
+selection. Signed-in users find **Choose photos** in the folder's **⋯** menu.
+
+1. Choose **Download**, then **Choose photos**, and tap the circle on each photo
+   you want. Tapping the photo itself still opens it, where you can choose
+   **Select** while moving between photos. In the list view, tap anywhere on a
+   row to select it. On a computer, hold **Shift** and click to select everything
+   between two photos.
+2. Choose **View selected** to check the selection. **Show all** returns to the
+   gallery.
+3. Choose **Download** in the selection bar to download the selected originals as
+   a ZIP. The main **Download** menu also offers **Download selected**.
+4. Close the selection bar to return to the normal gallery. Your selection is
+   kept for the next time.
+
+On iPhones and iPads, smaller selections of photos also offer **Save or share**.
+When the photos are ready, tap **Save to Photos** to open the share sheet.
+
+Each folder remembers its own selection in the visitor's browser, including after
+a download or closing the tab. **Clear** in the selection bar removes it.
+
+ZIPs of selected files are temporary. PICR deletes them from its cache after 30
+minutes without use, and creates them again if needed. If you use download
+notifications, they say how many files were selected.

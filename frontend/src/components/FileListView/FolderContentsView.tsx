@@ -1,6 +1,14 @@
+import { PicksContext, useFolderSelection } from '../FolderSelection';
 import useMeasure from 'react-use-measure';
 import { useSelectedView } from '../../hooks/useSelectedView';
-import { lazy, Suspense, useCallback, useEffect, type MouseEvent } from 'react';
+import {
+  lazy,
+  Suspense,
+  use,
+  useCallback,
+  useEffect,
+  type MouseEvent,
+} from 'react';
 import { GridGallery } from './GridGallery';
 import { ImageFeed } from './ImageFeed';
 import {
@@ -72,6 +80,9 @@ export const FolderContentsView = ({
   folder: ViewFolder;
   hasCaptureDates: boolean;
 }) => {
+  const selection = useFolderSelection();
+  // Read only while reviewing, so that picking does not redraw the gallery.
+  const picks = selection?.review ? use(PicksContext).ids : undefined;
   const files = folder.files;
   const folderId = folder.id;
   const { fileId: fileIdParam } = useParams();
@@ -170,12 +181,19 @@ export const FolderContentsView = ({
     files.length > 0,
   );
   // don't memo files because it breaks graphicache (IE: file changing rating won't reflect)
-  const sortedItems = folderContentsItems(folder, {
+  const allItems = folderContentsItems(folder, {
     sort: effectiveSort,
-    filtering: totalFilters > 0,
+    filtering: !picks && totalFilters > 0,
     filters,
     foldersFirst: effectiveSort.foldersFirst,
   });
+  const sortedItems = picks
+    ? allItems.filter(
+        (item) =>
+          isFolderContentsFile(item) &&
+          (picks.has(item.id) || item.id === fileId),
+      )
+    : allItems;
   const sortedFiles = sortedItems.filter(
     isFolderContentsFile,
   ) as ViewFolderFileWithHero[];

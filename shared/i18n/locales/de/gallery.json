@@ -28,6 +28,7 @@
     "star_other": "{{count}} Sterne"
   },
   "download": {
+    "all": "Alle herunterladen",
     "alreadyRunning": {
       "message": "Warten Sie, bis der aktuelle Download abgeschlossen ist, bevor Sie einen anderen starten.",
       "title": "Der Download läuft bereits"
@@ -55,7 +56,6 @@
     "saving": "Sparen…",
     "seconds": "{{value}}s",
     "timeLeft": "{{time}} übrig",
-    "title": "Laden Sie alle Dateien herunter",
     "zipError": {
       "noSpace": "Der Server hat nicht genügend Cache-Speicherplatz. Kontaktiere den Fotografen und versuche anschließend erneut Herunterladen.",
       "permissionDenied": "Der Server kann die Quelldateien nicht lesen oder den ZIP-Cache nicht schreiben. Kontaktiere den Fotografen und versuche anschließend erneut Herunterladen.",
@@ -337,5 +337,24 @@
     "seconds": "Sekunden",
     "checkBack": "Der geschätzte Termin ist vorbei. Schau bald wieder vorbei.",
     "checkNow": "Nach Fotos suchen"
+  },
+  "selection": {
+    "choose": "Fotos auswählen…",
+    "chooseAgain": "Fotos auswählen ({{total}} ausgewählt)",
+    "done": "Fertig",
+    "pick": "{{name}} auswählen",
+    "pickOne": "Auswählen",
+    "selected": "Ausgewählt",
+    "view": "Auswahl anzeigen",
+    "all": "Alle anzeigen",
+    "ofTotal": "/ {{total}} ausgewählt",
+    "download": "Auswahl herunterladen",
+    "share": "Sichern oder teilen",
+    "clear": "Auswahl löschen",
+    "clearShort": "Aufheben",
+    "undo": "Löschen rückgängig machen",
+    "cancel": "Abbrechen",
+    "shareProgress": "Foto {{index}} von {{total}} wird vorbereitet",
+    "shareFailed": "Die Fotos konnten nicht vorbereitet werden. Versuchen Sie es erneut oder laden Sie die Auswahl als ZIP herunter."
   }
 }

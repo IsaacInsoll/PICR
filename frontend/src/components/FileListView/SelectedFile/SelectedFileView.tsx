@@ -1,3 +1,5 @@
+import { useFolderSelection, usePicks } from '../../FolderSelection';
+import { Button } from '@mantine/core';
 // The "Lightbox" appears when an individual image is selected
 import type {
   CarouselSettings,
@@ -38,6 +40,8 @@ import { wasOpenedFromFolderInCurrentDocument } from '../../../hooks/useSelected
 import { RAIL_HEIGHT } from './lightboxRailsPlugin';
 import { LightboxIconButton } from './LightboxIconButton';
 import {
+  CircleCheckFilledIcon,
+  CircleIcon,
   CloseIcon,
   ExitFocusIcon,
   FullscreenIcon,
@@ -170,6 +174,7 @@ export const SelectedFileView = ({
         ) : null}
         {hasMultipleFiles ? <LightboxCounter total={files.length} /> : null}
       </span>
+      <LightboxPickButton files={files} />
       <LightboxFileRating files={files} />
     </>
   );
@@ -330,6 +335,33 @@ export const SelectedFileView = ({
     />
   );
 };
+
+function LightboxPickButton({ files }: { files: ViewFolderFileWithHero[] }) {
+  const selection = useFolderSelection();
+  const { ids } = usePicks();
+  const { t } = useTranslation('gallery');
+  const { currentIndex } = useLightboxState();
+  const selectedImage = files.at(currentIndex);
+  if (!selection?.active || !selectedImage) return null;
+  const picked = ids.has(selectedImage.id);
+  // Labelled, unlike the other controls, because it is the point of the mode.
+  // It shares their class so colour and hover match.
+  return (
+    <Button
+      className="picr-lightbox-button picr-lightbox-pick"
+      size="compact-sm"
+      radius="md"
+      variant={picked ? 'light' : 'subtle'}
+      leftSection={
+        picked ? <CircleCheckFilledIcon size="16" /> : <CircleIcon size="16" />
+      }
+      aria-pressed={picked}
+      onClick={() => selection.toggle(selectedImage.id)}
+    >
+      {picked ? t('selection.selected') : t('selection.pickOne')}
+    </Button>
+  );
+}
 
 // Constant so the filmstrip container is never re-created; open/close is a pure
 // CSS height transition driven by `picr-thumbnails-collapsed` on the root.

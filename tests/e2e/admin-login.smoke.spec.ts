@@ -211,3 +211,40 @@ test('admin login renders the dashboard and a folder view with no browser/runtim
   await page.waitForURL('**/admin');
   await expectDashboardReady(page);
 });
+
+test('opening and closing Manage keeps the gallery, its scroll position and picks', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 500 });
+  await page.addInitScript(() =>
+    localStorage.setItem('SelectedView', JSON.stringify('gallery')),
+  );
+  await page.goto('/admin');
+  await page.getByLabel('Username').fill(defaultCredentials.username);
+  await page
+    .getByRole('textbox', { name: 'Password' })
+    .fill(defaultCredentials.password);
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await expectDashboardReady(page);
+  await page.goto(`/admin/f/${photoFolderId}`);
+  await page.getByRole('button', { name: 'Folder actions' }).click();
+  await page.getByRole('menuitem', { name: 'Choose photos…' }).click();
+  const tiles = page.locator('.picr-pick-tile button');
+  await tiles.first().click();
+  const firstTile = await tiles.first().elementHandle();
+  await page.evaluate(() => window.scrollTo(0, 150));
+
+  // A client-side navigation, as the Manage button does. It is off-screen here,
+  // and scrolling to click it would defeat the check.
+  await page
+    .locator(`a[href$="/admin/f/${photoFolderId}/manage/folder"]`)
+    .first()
+    .dispatchEvent('click');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  expect(await firstTile?.evaluate((tile) => tile.isConnected)).toBe(true);
+  expect(await page.evaluate(() => window.scrollY)).toBe(150);
+  await expect(page.getByText('1 / 10 selected')).toBeVisible();
+});

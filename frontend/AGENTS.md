@@ -839,14 +839,14 @@ function MyComponent() {
 
 ### Media Downloads (iOS share sheet)
 
-Folder ZIP failures are reported by `TaskSummary` using `Task.errorCode`, with
-localized safe reasons rather than raw server paths. Error tasks must not render
-an animated progress indicator. The backend queue is global: show an error only
-when its folder/hash matches this browser's `linksToDownloadAtom`. Filter before
-rendering the panel so another viewer's errors do not leave an empty panel.
-Dismissal removes that pending download locally; it must not clear a global task
-that another requester is still watching. Retrying Download replaces an existing pending
-folder/hash entry so completion triggers only one browser download.
+ZIP progress, delivery, failures and Retry all belong to `ZipDownloads`, driven by
+`zipDownloadsAtom`; `TaskSummary` shows only media tasks. Request a ZIP through
+`useGenerateZip`/`useRequestZip` and nothing else: a rejected request also becomes
+an entry there, so callers need no error handling. Failures use `Task.errorCode`
+with localized safe reasons, never raw server or HTTP text. Pages that can be
+open while a ZIP is prepared must render `ZipDownloads`, or delivery waits until
+one that does is opened. Entries carry the login or link that made them and are
+never delivered under another.
 
 Frontend Vitest resolution must mirror Vite's React/ReactDOM/Jotai deduplication.
 Rendering a component that reaches a shared hook otherwise loads shared's second
@@ -1391,3 +1391,24 @@ login. Do not issue authorization codes automatically on page load or place
 tokens in return URLs. Use one centered PICR logo across login, 2FA, enrollment,
 connection and return screens rather than a corner logo and generic lock/phone
 icons. Keep browser and app sessions independent.
+
+### Selecting files to download
+
+`FolderHeader` mounts its actions in both responsive layouts, so keep selection
+state and download controls outside it (`SelectionProvider`, `SelectionDock`) and
+pass only menu items through its actions: `SelectionMenuItem` starts selection from
+the client's **Download** menu and the admin's **⋯** menu, and **Done** in the bar
+ends it. Picks are saved in `localStorage` per PICR installation, login or link,
+and folder.
+
+- `SelectionProvider`'s `key` must contain only the owner and folder. It wraps the
+  gallery, so a key that changes with the view (for example, opening Manage)
+  remounts everything and loses the scroll position. Use `enabled` instead.
+- Picks live in their own context (`usePicks`). Read it only in small components:
+  anything that reads it re-renders on every pick, and redrawing the gallery makes
+  each tap take over a second in a 300-photo folder on a slow phone.
+- In the gallery and feed only the circle picks; the rest of the photo opens as
+  usual. In the list view the whole row picks.
+- All selection UI (circles, the bar, the lightbox button) shows only in selection
+  mode. Leaving the mode hides it but keeps the picks for next time. ZIP progress
+  and errors stay in the dock regardless.

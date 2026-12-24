@@ -28,6 +28,7 @@
     "star_other": "{{count}} Stars"
   },
   "download": {
+    "all": "Download all",
     "alreadyRunning": {
       "message": "Wait for the current download to finish before starting another.",
       "title": "Download already running"
@@ -55,7 +56,6 @@
     "saving": "Saving…",
     "seconds": "{{value}}s",
     "timeLeft": "{{time}} left",
-    "title": "Download All Files",
     "zipError": {
       "noSpace": "The server has insufficient cache space. Contact the photographer, then try Download again.",
       "permissionDenied": "The server cannot read the source files or write the ZIP cache. Contact the photographer, then try Download again.",
@@ -337,5 +337,24 @@
     "seconds": "Seconds",
     "checkBack": "The estimate has passed. Please check back soon.",
     "checkNow": "Check for photos"
+  },
+  "selection": {
+    "choose": "Choose photos…",
+    "chooseAgain": "Choose photos ({{total}} selected)",
+    "done": "Done",
+    "pick": "Select {{name}}",
+    "pickOne": "Select",
+    "selected": "Selected",
+    "view": "View selected",
+    "all": "Show all",
+    "ofTotal": "/ {{total}} selected",
+    "download": "Download selected",
+    "share": "Save or share",
+    "clear": "Clear selection",
+    "clearShort": "Clear",
+    "undo": "Undo clear",
+    "cancel": "Cancel",
+    "shareProgress": "Preparing photo {{index}} of {{total}}",
+    "shareFailed": "The photos could not be prepared. Try again, or use Download."
   }
 }

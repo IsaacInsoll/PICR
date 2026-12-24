@@ -1,7 +1,7 @@
 import { contextPermissions } from '../../auth/contextPermissions.js';
-import { hashFolderContents } from '../../helpers/zip.js';
+import { hashFolderContents, prepareSelectedZip } from '../../helpers/zip.js';
 import { addToZipQueue } from '../../helpers/zipQueue.js';
-import { GraphQLID, GraphQLNonNull, GraphQLString } from 'graphql';
+import { GraphQLID, GraphQLList, GraphQLNonNull, GraphQLString } from 'graphql';
 import { AccessType, LinkMode } from '@shared/gql/graphql.js';
 import { createAccessLog, updateUserLastAccess } from '../../db/picrDb.js';
 import type { PicrResolver } from '../helpers/picrResolver.js';
@@ -24,9 +24,13 @@ const resolver: PicrResolver<object, MutationGenerateZipArgs> = async (
     throw new GraphQLError('Downloads are disabled for this link');
   }
   const started = Date.now();
-  let stage = 'recording download activity';
-  log('info', `ZIP request for folder ${folder.id}: ${stage}`);
+  let stage = 'hashing folder contents';
   try {
+    const archive =
+      params.fileIds != null
+        ? await prepareSelectedZip(folder, params.fileIds, user.id)
+        : await hashFolderContents(folder);
+    stage = 'recording download activity';
     const logged = await createAccessLog(
       user,
       folder,
@@ -37,14 +41,11 @@ const resolver: PicrResolver<object, MutationGenerateZipArgs> = async (
       await updateUserLastAccess(user.id);
     }
 
-    stage = 'hashing folder contents';
-    log('info', `ZIP request for folder ${folder.id}: ${stage}`);
-    const h = await hashFolderContents(folder);
     stage = 'queueing generation';
-    addToZipQueue(h);
+    addToZipQueue(archive);
     log(
       'info',
-      `ZIP request accepted for folder ${folder.id} (${h.hash}) in ${Date.now() - started}ms`,
+      `ZIP request accepted for folder ${folder.id} (${archive.hash}) in ${Date.now() - started}ms`,
     );
     if (logged) {
       // Delivery must not wait for external notification services or their
@@ -53,6 +54,7 @@ const resolver: PicrResolver<object, MutationGenerateZipArgs> = async (
         folder,
         user,
         AccessType.Download,
+        archive.selectedFiles?.length,
       ).catch((error: unknown) => {
         log(
           'error',
@@ -60,7 +62,7 @@ const resolver: PicrResolver<object, MutationGenerateZipArgs> = async (
         );
       });
     }
-    return h.hash;
+    return archive.hash;
   } catch (error) {
     log(
       'error',
@@ -74,6 +76,7 @@ export const generateZip = {
   type: new GraphQLNonNull(GraphQLString),
   resolve: resolver,
   args: {
+    fileIds: { type: new GraphQLList(new GraphQLNonNull(GraphQLID)) },
     folderId: { type: GraphQLID },
   },
 };

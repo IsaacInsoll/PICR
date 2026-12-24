@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { isSelectedZip, selectedZipPath } from './selectedZips.js';
 import { join } from 'node:path';
 import { writeZip } from './writeZip.js';
 import { updateZipQueue } from './zipQueue.js';
@@ -14,6 +15,12 @@ import { db } from '../db/picrDb.js';
 export interface FolderHash {
   folder: FolderFields;
   hash: string;
+  selectedFiles?: {
+    id: number;
+    fileHash: string | null;
+    relativePath: string;
+    name: string;
+  }[];
   key: string; //folderId+key
 }
 
@@ -38,16 +45,57 @@ export const hashFolderContents = async (
   return { hash: h, folder, key: folder.id + h };
 };
 
+// Unguessable, because the ID is all that is needed to download the ZIP, yet the
+// same for a repeated request, so extra taps and resumed downloads share one
+// archive. It changes when the server restarts, which only costs a rebuild.
+const selectionSecret = crypto.randomBytes(32);
+
+export const prepareSelectedZip = async (
+  folder: FolderFields,
+  ids: string[],
+  requesterId: number,
+): Promise<FolderHash> => {
+  const unique = [...new Set(ids)];
+  if (
+    !unique.length ||
+    unique.some(
+      (id) => !/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id)),
+    )
+  )
+    throw new Error('Invalid file selection');
+  const selectedFiles = await db.query.dbFile.findMany({
+    columns: { id: true, fileHash: true, relativePath: true, name: true },
+    where: and(
+      eq(dbFile.folderId, folder.id),
+      eq(dbFile.exists, true),
+      inArray(dbFile.id, unique.map(Number)),
+    ),
+    orderBy: asc(dbFile.id),
+  });
+  if (selectedFiles.length !== unique.length)
+    throw new Error('Selected files are unavailable');
+  const hash =
+    's-' +
+    crypto
+      .createHmac('sha256', selectionSecret)
+      .update(JSON.stringify([requesterId, folder.id, selectedFiles]))
+      .digest('hex');
+  return { folder, hash, key: folder.id + hash, selectedFiles };
+};
+
 export const zipFolder = async (folderHash: FolderHash) => {
   const { folder } = folderHash;
   const path = zipPath(folderHash);
 
-  const folderIds = await allSubfolderIds(folder);
-
-  const files = await db.query.dbFile.findMany({
-    columns: { id: true, fileHash: true, relativePath: true, name: true },
-    where: and(inArray(dbFile.folderId, folderIds), eq(dbFile.exists, true)),
-  });
+  const files =
+    folderHash.selectedFiles ??
+    (await db.query.dbFile.findMany({
+      columns: { id: true, fileHash: true, relativePath: true, name: true },
+      where: and(
+        inArray(dbFile.folderId, await allSubfolderIds(folder)),
+        eq(dbFile.exists, true),
+      ),
+    }));
 
   if (folder.relativePath == null && folder.id !== 1) {
     throw new Error(
@@ -77,6 +125,7 @@ export const zipFolder = async (folderHash: FolderHash) => {
 };
 
 export const zipPath = (folderHash: Pick<FolderHash, 'folder' | 'hash'>) => {
+  if (isSelectedZip(folderHash.hash)) return selectedZipPath(folderHash.hash);
   // Old archives may have been published before their write finished. Start a
   // new namespace rather than trusting potentially truncated legacy files.
   return join(

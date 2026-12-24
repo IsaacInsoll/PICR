@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { zipPath } from '../helpers/zip.js';
+import { holdSelectedZip, isSelectedZip } from '../helpers/selectedZips.js';
 import { existsSync } from 'node:fs';
 import { zipInProgress } from '../helpers/zipQueue.js';
 import { dbFolderForId } from '../db/picrDb.js';
@@ -10,7 +11,8 @@ export const zipRequest = async (
   res: Response,
 ) => {
   const { folderId, hash } = req.params;
-  if (!/^[a-f0-9]{64}$/.test(hash)) {
+  const selected = isSelectedZip(hash);
+  if (!selected && !/^[a-f0-9]{64}$/.test(hash)) {
     res.set('Cache-Control', 'no-store');
     res.sendStatus(400);
     return;
@@ -32,8 +34,17 @@ export const zipRequest = async (
     res.sendStatus(404);
     return;
   }
-  res.set('Cache-Control', 'public, max-age=31536000, immutable');
+  const release = selected ? holdSelectedZip(hash) : undefined;
+  // Selected ZIPs are temporary and belong to one requester, so shared caches
+  // must not keep them. Both kinds support range requests, so a large folder
+  // download resumes after a lost connection. A selection may start again: its
+  // modification time records last use, which fails a client's If-Range check.
+  res.set(
+    'Cache-Control',
+    selected ? 'private, no-cache' : 'public, max-age=31536000, immutable',
+  );
   res.sendFile(zPath, (error?: Error) => {
+    release?.();
     if (!error) return;
     log(
       'error',

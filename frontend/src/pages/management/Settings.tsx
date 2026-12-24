@@ -1,3 +1,4 @@
+import { ZipDownloads } from '../../components/ZipDownloads';
 import { SecuritySettings } from './SecuritySettings';
 import { Tabs } from '@mantine/core';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
@@ -123,6 +124,7 @@ export const Settings = () => {
         <QuickFind folder={me?.folder ?? undefined} />
         <TopBar title={title} />
         {me?.folderId ? <TaskSummary folderId={me.folderId} /> : null}
+        <ZipDownloads />
         <Tabs value={activeTab} onChange={onTabChange} keepMounted={false}>
           <Tabs.List>
             {tabList.map(({ labelKey, slug, icon }) => (

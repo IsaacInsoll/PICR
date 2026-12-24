@@ -1,3 +1,4 @@
+import { ZipDownloads } from '../components/ZipDownloads';
 import { LoggedInHeader } from '../components/Header/LoggedInHeader';
 import {
   QuickFind,
@@ -105,6 +106,7 @@ export const Dashboard = () => {
       <LoggedInHeader />
       <Page>
         {folderId ? <TaskSummary folderId={folderId} /> : null}
+        <ZipDownloads />
         <Stack className={styles.dashboardStack} gap="xl" pt="md" pb="xl">
           <TopBar folder={me?.folder ?? undefined} />
           {folderId ? (

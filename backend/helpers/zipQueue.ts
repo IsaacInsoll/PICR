@@ -1,17 +1,24 @@
 import type { FolderHash } from './zip.js';
 import { zipFolder, zipPath } from './zip.js';
+import {
+  isSelectedZip,
+  selectedZipRetentionMs,
+  sweepSelectedZips,
+  touchSelectedZip,
+} from './selectedZips.js';
 import { existsSync } from 'node:fs';
 import type { Task } from '@shared/gql/graphql.js';
 import type { FolderFields } from '../db/picrDb.js';
 import { log } from '../logger.js';
 
 interface ZipQueueItem {
-  folder: FolderFields;
-  status: 'Queued' | 'In Progress' | 'Complete' | 'Error';
+  hash: string;
+  status: 'Queued' | 'In Progress' | 'Error';
   //only relevant if status=inprogress
   filesDone?: number;
   filesTotal?: number;
   errorCode?: string;
+  failedAt?: number;
 }
 
 const zipQueue = new Map<string, ZipQueueItem>();
@@ -31,15 +38,13 @@ export const addToZipQueue = (folderHash: FolderHash) => {
       'info',
       `Returning existing ZIP file for folder ${folderHash.folder.id}`,
     );
-    zipQueue.set(folderHash.key, {
-      status: 'Complete',
-      folder: folderHash.folder,
-    });
+    zipQueue.delete(folderHash.key);
+    if (isSelectedZip(folderHash.hash)) touchSelectedZip(folderHash.hash);
   } else {
     log('info', `Queueing ZIP generation for folder ${folderHash.folder.id}`);
     zipQueue.set(folderHash.key, {
       status: 'Queued',
-      folder: folderHash.folder,
+      hash: folderHash.hash,
     });
     pending.push(folderHash);
     void drainZipQueue();
@@ -56,10 +61,14 @@ const drainZipQueue = async () => {
       updateZipQueue(folderHash, { status: 'In Progress' });
       try {
         await zipFolder(folderHash);
-        updateZipQueue(folderHash, { status: 'Complete' });
+        zipQueue.delete(folderHash.key);
       } catch (error) {
         const errorCode = zipErrorCode(error);
-        updateZipQueue(folderHash, { status: 'Error', errorCode });
+        updateZipQueue(folderHash, {
+          status: 'Error',
+          errorCode,
+          failedAt: Date.now(),
+        });
         log(
           'error',
           `🗜️ ZIP failed for folder ${folderHash.folder.id} (${folderHash.hash}) [${errorCode}]: ${String(error)}`,
@@ -90,21 +99,27 @@ export const updateZipQueue = (
   zipQueue.set(folderHash.key, { ...current, ...item });
 };
 
-export const queueZipTaskStatus = (folderIds: number[] | null): Task[] => {
-  const list: Task[] = [];
-  zipQueue.forEach((q, k) => {
-    // if (q.status === 'Complete') return; // don't show completed items
-    if (folderIds && !folderIds.includes(q.folder.id)) return;
-    list.push({
-      name: 'Zip ' + q.folder.name,
-      step: q.filesDone,
-      totalSteps: q.filesTotal,
-      status: q.status,
-      errorCode: q.errorCode,
-      id: k,
-    });
-  });
-  return list;
+export const zipTaskStatus = (
+  folder: FolderFields,
+  hash: string,
+): Task | undefined => {
+  if (!isSelectedZip(hash) && !/^[a-f0-9]{64}$/.test(hash)) return;
+  const id = folder.id + hash;
+  const name = 'Zip ' + folder.name;
+  const item = zipQueue.get(id);
+  if (item)
+    return {
+      id,
+      name,
+      status: item.status,
+      step: item.filesDone,
+      totalSteps: item.filesTotal,
+      errorCode: item.errorCode,
+    };
+  // Finished ZIPs leave the queue: the file itself records completion, so a
+  // client that was asleep or lived through a restart still gets its download.
+  if (existsSync(zipPath({ folder, hash })))
+    return { id, name, status: 'Complete' };
 };
 
 export const zipInProgress = (
@@ -112,4 +127,18 @@ export const zipInProgress = (
 ) => {
   const status = zipQueue.get(folderHash.folder.id + folderHash.hash)?.status;
   return status === 'Queued' || status === 'In Progress';
+};
+
+const cleanUpZips = async () => {
+  const oldest = Date.now() - selectedZipRetentionMs;
+  zipQueue.forEach((item, key) => {
+    if (item.failedAt && item.failedAt < oldest) zipQueue.delete(key);
+  });
+  const building = new Set([...zipQueue.values()].map(({ hash }) => hash));
+  await sweepSelectedZips((hash) => building.has(hash));
+};
+
+export const startZipCleanup = () => {
+  void cleanUpZips();
+  setInterval(() => void cleanUpZips(), 5 * 60 * 1000).unref();
 };

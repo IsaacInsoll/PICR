@@ -3,6 +3,12 @@ import { afterEach, expect, test, vi } from 'vitest';
 const loadRequest = async (inProgress = false, exists = true) => {
   vi.resetModules();
   const log = vi.fn();
+  const release = vi.fn();
+  const holdSelectedZip = vi.fn((_hash: string) => release);
+  vi.doMock('../../backend/helpers/selectedZips.js', () => ({
+    isSelectedZip: (hash: string) => /^s-[a-f0-9]{64}$/.test(hash),
+    holdSelectedZip,
+  }));
   const dbFolderForId = vi.fn(async () => ({ id: 2 }));
   vi.doMock('../../backend/helpers/zip.js', () => ({
     zipPath: () => '/cache/gallery.zip',
@@ -29,7 +35,15 @@ const loadRequest = async (inProgress = false, exists = true) => {
       { params: { folderId: 2, hash, filename: 'Gallery' } } as never,
       res as never,
     );
-  return { request, headers, res, log, dbFolderForId };
+  return {
+    request,
+    headers,
+    res,
+    log,
+    dbFolderForId,
+    holdSelectedZip,
+    release,
+  };
 };
 
 afterEach(() => {
@@ -79,4 +93,22 @@ test('invalid hashes cannot escape the ZIP cache directory', async () => {
   expect(res.sendStatus).toHaveBeenCalledWith(400);
   expect(dbFolderForId).not.toHaveBeenCalled();
   expect(res.sendFile).not.toHaveBeenCalled();
+});
+
+test('a selected ZIP is kept for the whole transfer and never cached publicly', async () => {
+  const { request, headers, res, holdSelectedZip, release } =
+    await loadRequest();
+  const hash = 's-' + 'a'.repeat(64);
+  await request(hash);
+  expect(headers.get('Cache-Control')).toBe('private, no-cache');
+  expect(holdSelectedZip).toHaveBeenCalledWith(hash);
+  expect(release).not.toHaveBeenCalled();
+  res.sendFile.mock.calls[0][1](new Error('connection interrupted'));
+  expect(release).toHaveBeenCalledOnce();
+});
+
+test('a whole-folder ZIP is not subject to temporary cleanup', async () => {
+  const { request, holdSelectedZip } = await loadRequest();
+  await request();
+  expect(holdSelectedZip).not.toHaveBeenCalled();
 });

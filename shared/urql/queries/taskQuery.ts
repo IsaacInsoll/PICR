@@ -26,3 +26,16 @@ export const taskQueryWithErrors = gql(/* GraphQL */ `
     }
   }
 `);
+
+export const zipStatusQuery = gql(/* GraphQL */ `
+  query ZipStatus($folderId: ID!, $downloadId: String!) {
+    tasks(folderId: $folderId, downloadId: $downloadId) {
+      id
+      name
+      status
+      step
+      totalSteps
+      errorCode
+    }
+  }
+`);

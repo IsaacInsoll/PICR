@@ -480,6 +480,7 @@ export type MutationGenerateThumbnailsArgs = {
 
 
 export type MutationGenerateZipArgs = {
+  fileIds?: InputMaybe<Array<Scalars['ID']['input']>>;
   folderId?: InputMaybe<Scalars['ID']['input']>;
 };
 
@@ -690,6 +691,7 @@ export type QuerySearchFoldersArgs = {
 
 
 export type QueryTasksArgs = {
+  downloadId?: InputMaybe<Scalars['String']['input']>;
   folderId?: InputMaybe<Scalars['ID']['input']>;
 };
 

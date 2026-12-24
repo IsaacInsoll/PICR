@@ -1,3 +1,8 @@
 .ReactGridGallery_tile {
   background: transparent !important;
 }
+
+/* The library only shows this slot on hover; it holds the pick button. */
+.ReactGridGallery_custom-overlay {
+  opacity: 1 !important;
+}

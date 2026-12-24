@@ -12,6 +12,7 @@ import {
   ManageFolderIcon,
   MoveFolderIcon,
 } from '../../PicrIcons';
+import { SelectionMenuItem } from '../FolderSelection';
 import { useGenerateZip } from '../../hooks/useGenerateZip';
 import { useMe } from '../../hooks/useMe';
 import { useOpenMoveRenameFolderModal } from '../../atoms/modalAtom';
@@ -26,6 +27,8 @@ type FolderMenuItemsProps = {
   onCsvExport?: () => void;
   onBranding?: () => void;
   showManageItem?: boolean;
+  /** Only for the folder being viewed: it selects from the gallery on screen. */
+  showSelection?: boolean;
 };
 
 export const FolderMenuItems = ({
@@ -35,6 +38,7 @@ export const FolderMenuItems = ({
   onCsvExport,
   onBranding,
   showManageItem = true,
+  showSelection = false,
 }: FolderMenuItemsProps) => {
   const { t } = useTranslation(['gallery', 'admin']);
   const formatFolderName = useFolderNameFormatter();
@@ -77,6 +81,7 @@ export const FolderMenuItems = ({
           {t('folder.downloadZip')}
         </Menu.Item>
       ) : null}
+      {showSelection ? <SelectionMenuItem folder={folder} /> : null}
       {canView ? (
         <>
           <Menu.Label>{t('folder.commentsAndRatings')}</Menu.Label>

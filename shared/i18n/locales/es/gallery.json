@@ -28,6 +28,7 @@
     "star_other": "{{count}} Estrellas"
   },
   "download": {
+    "all": "Descargar todo",
     "alreadyRunning": {
       "message": "Espere a que finalice la descarga actual antes de comenzar otra.",
       "title": "Descarga ya en ejecución"
@@ -55,7 +56,6 @@
     "saving": "Ahorro…",
     "seconds": "{{value}}",
     "timeLeft": "{{time}} izquierda",
-    "title": "Descargar todos los archivos",
     "zipError": {
       "noSpace": "El servidor no tiene suficiente espacio de caché. Contacta con el fotógrafo y vuelve a pulsar Descargar.",
       "permissionDenied": "El servidor no puede leer los archivos de origen o escribir en la caché ZIP. Contacta con el fotógrafo y vuelve a pulsar Descargar.",
@@ -337,5 +337,24 @@
     "seconds": "Segundos",
     "checkBack": "La fecha estimada ya pasó. Vuelve pronto.",
     "checkNow": "Comprobar fotos"
+  },
+  "selection": {
+    "choose": "Elegir fotos…",
+    "chooseAgain": "Elegir fotos ({{total}} seleccionadas)",
+    "done": "Listo",
+    "pick": "Seleccionar {{name}}",
+    "pickOne": "Seleccionar",
+    "selected": "Seleccionado",
+    "view": "Ver selección",
+    "all": "Mostrar todo",
+    "ofTotal": "/ {{total}} seleccionados",
+    "download": "Descargar selección",
+    "share": "Guardar o compartir",
+    "clear": "Borrar selección",
+    "clearShort": "Limpiar",
+    "undo": "Deshacer borrado",
+    "cancel": "Cancelar",
+    "shareProgress": "Preparando foto {{index}} de {{total}}",
+    "shareFailed": "No se pudieron preparar las fotos. Inténtalo de nuevo o descarga la selección como ZIP."
   }
 }

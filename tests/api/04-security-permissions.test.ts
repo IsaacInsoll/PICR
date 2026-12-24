@@ -1,3 +1,9 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { extractZip } from '../../backend/helpers/extractZip';
+import { testUrl } from './testVariables';
+import { taskQuery, zipStatusQuery } from '../../shared/urql/queries/taskQuery';
 import { expect, test } from 'vitest';
 import {
   createTestGraphqlClient,
@@ -532,4 +538,99 @@ test('Public links cannot read or edit userDevices', async () => {
   const adminHeaders = await getUserHeader(defaultCredentials);
   const adminClient = await createTestGraphqlClient(adminHeaders);
   await adminClient.mutation(deleteUserMutation, { id: user.id }).toPromise();
+});
+
+test('selected delivery contains exactly the requested originals and rejects a mixed-folder manifest', async () => {
+  const headers = await getUserHeader(defaultCredentials);
+  const client = await createTestGraphqlClient(headers);
+  const folderFiles = async (folderId: string) => {
+    const r = await client.query(viewFolderQuery, { folderId }).toPromise();
+    if (!r.data) throw r.error;
+    return r.data.folder.files;
+  };
+  const photos = await folderFiles(photoFolderId),
+    videos = await folderFiles(videoFolderId);
+  const files = photos.slice(0, 2);
+  expect(files).toHaveLength(2);
+  const rejected = await client
+    .mutation(generateZipMutation, {
+      folderId: photoFolderId,
+      fileIds: [files[0].id, videos[0].id],
+    })
+    .toPromise();
+  expectGraphqlError(rejected);
+  const accepted = await client
+    .mutation(generateZipMutation, {
+      folderId: photoFolderId,
+      fileIds: files.map((f) => f.id),
+    })
+    .toPromise();
+  if (!accepted.data) throw accepted.error;
+  const hash = accepted.data.generateZip;
+  await expect
+    .poll(
+      async () =>
+        (
+          await client
+            .query(
+              zipStatusQuery,
+              { folderId: photoFolderId, downloadId: hash },
+              { requestPolicy: 'network-only' },
+            )
+            .toPromise()
+        ).data?.tasks[0]?.status,
+      { timeout: 15000 },
+    )
+    .toBe('Complete');
+  const zipUrl = testUrl + 'zip/' + photoFolderId + '/' + hash + '/photos.zip';
+  const response = await fetch(zipUrl);
+  expect(response.status).toBe(200);
+  const directory = await mkdtemp(join(tmpdir(), 'picr-selection-'));
+  try {
+    const archive = join(directory, 'selection.zip'),
+      extracted = join(directory, 'files');
+    await writeFile(archive, Buffer.from(await response.arrayBuffer()));
+    await extractZip(archive, extracted);
+    expect((await readdir(extracted)).sort()).toEqual(
+      files.map((f) => f.name).sort(),
+    );
+    for (const f of files) {
+      const original = await fetch(
+        testUrl +
+          'image/' +
+          f.id +
+          '/raw/' +
+          f.fileHash +
+          '/' +
+          encodeURIComponent(f.name),
+      );
+      expect(original.ok).toBe(true);
+      expect(await readFile(join(extracted, f.name))).toEqual(
+        Buffer.from(await original.arrayBuffer()),
+      );
+    }
+    // A lost connection resumes from where it stopped.
+    const resumed = await fetch(zipUrl, { headers: { Range: 'bytes=1000-' } });
+    expect(resumed.status).toBe(206);
+    expect(Buffer.from(await resumed.arrayBuffer())).toEqual(
+      (await readFile(archive)).subarray(1000),
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+
+  // Asking again reuses the archive instead of building another copy.
+  const repeated = await client
+    .mutation(generateZipMutation, {
+      folderId: photoFolderId,
+      fileIds: files.map((f) => f.id).reverse(),
+    })
+    .toPromise();
+  expect(repeated.data?.generateZip).toBe(hash);
+
+  // The ID allows a download, so the general task list must not contain it.
+  const general = await client
+    .query(taskQuery, { folderId: photoFolderId })
+    .toPromise();
+  expect(JSON.stringify(general.data)).not.toContain(hash);
 });

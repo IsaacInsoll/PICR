@@ -6,6 +6,10 @@ const loadMutation = async () => {
   const createAccessLog = vi.fn(async (): Promise<boolean> => true);
   const sendFolderViewedNotification = vi.fn(async () => {});
   const hashFolderContents = vi.fn(async () => ({ hash: 'a'.repeat(64) }));
+  const prepareSelectedZip = vi.fn(async () => ({
+    hash: 'b'.repeat(64),
+    selectedFiles: [{ id: 3 }, { id: 7 }],
+  }));
   const addToZipQueue = vi.fn();
   vi.doMock('../../backend/auth/contextPermissions.js', () => ({
     contextPermissions: async () => ({
@@ -20,15 +24,19 @@ const loadMutation = async () => {
   vi.doMock('../../backend/notifications/notifications.js', () => ({
     sendFolderViewedNotification,
   }));
-  vi.doMock('../../backend/helpers/zip.js', () => ({ hashFolderContents }));
+  vi.doMock('../../backend/helpers/zip.js', () => ({
+    hashFolderContents,
+    prepareSelectedZip,
+  }));
   vi.doMock('../../backend/helpers/zipQueue.js', () => ({ addToZipQueue }));
   vi.doMock('../../backend/logger.js', () => ({ log }));
   const { generateZip } =
     await import('../../backend/graphql/mutations/generateZip.js');
-  const request = () =>
-    generateZip.resolve({}, { folderId: 2 }, {} as never, {} as never);
+  const request = (fileIds?: string[]) =>
+    generateZip.resolve({}, { folderId: 2, fileIds }, {} as never, {} as never);
   return {
     request,
+    prepareSelectedZip,
     log,
     createAccessLog,
     sendFolderViewedNotification,
@@ -119,4 +127,27 @@ test('an accepted request logs its hash and preserves the mutation response', as
     'info',
     expect.stringContaining('ZIP request accepted for folder 2'),
   );
+});
+
+test('explicit selections use the validated file manifest and never fall back to the whole folder', async () => {
+  const {
+    request,
+    prepareSelectedZip,
+    hashFolderContents,
+    addToZipQueue,
+    sendFolderViewedNotification,
+  } = await loadMutation();
+  await expect(request(['3', '7'])).resolves.toBe('b'.repeat(64));
+  expect(prepareSelectedZip).toHaveBeenCalledWith({ id: 2 }, ['3', '7'], 4);
+  // The photographer is told how many files were taken, not "the folder".
+  expect(sendFolderViewedNotification).toHaveBeenCalledWith(
+    { id: 2 },
+    expect.objectContaining({ id: 4 }),
+    'Download',
+    2,
+  );
+  prepareSelectedZip.mockRejectedValueOnce(new Error('Invalid file selection'));
+  await expect(request([])).rejects.toThrow('Invalid file selection');
+  expect(hashFolderContents).not.toHaveBeenCalled();
+  expect(addToZipQueue).toHaveBeenCalledTimes(1);
 });
