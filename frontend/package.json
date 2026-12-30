@@ -53,7 +53,7 @@
     "react-router": "^8.5.4",
     "react-use-measure": "^2.1.1",
     "readable-fractions": "^0.1.1",
-    "ua-parser-js": "^2.0.0",
+    "ua-parser-js": "^2.0.11",
     "urql": "^5.0.4",
     "victory": "^37.3.5",
     "wonka": "^6.3.6",
